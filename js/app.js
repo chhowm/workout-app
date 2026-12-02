@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.1';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -588,11 +588,7 @@ VIEWS.calendar = (sel) => {
 VIEWS.settings = () => {
   const st = store.get();
   const lb = st.settings.lastBackup ? new Date(st.settings.lastBackup) : null;
-  const rests = [60, 90, 120, 180].map((s) => `<button class="chip-btn" data-act="set-rest" data-v="${s}" aria-pressed="${st.settings.rest === s}">${restText(s)}</button>`).join('');
   return `<header class="top"><h1>설정</h1></header>
-    <section class="card"><h3>휴식 타이머</h3><p class="muted sm">세트 완료를 누르면 자동으로 시작돼요. 운동 중 화면에서도 바꿀 수 있어요.</p>
-      <div class="rest-step"><button data-act="rest-default" data-v="-15" aria-label="휴식 15초 줄이기">−15초</button><b>${restText(st.settings.rest)}</b><button data-act="rest-default" data-v="15" aria-label="휴식 15초 늘리기">+15초</button></div>
-      <div class="chips-row">${rests}</div></section>
     <section class="card"><h3>백업</h3>
       <p class="muted sm">기록은 이 폰에만 저장돼요. 앱(홈 화면 아이콘)이나 브라우저 데이터를 지우면 기록도 사라지니, 가끔 백업 파일을 구글 드라이브나 카톡 나와의 채팅에 보관해 두세요.</p>
       <p class="sm">마지막 백업: <b>${lb ? `${lb.getFullYear()}.${lb.getMonth() + 1}.${lb.getDate()}` : '없음'}</b> · 운동 기록 ${st.sessions.length}개 · 루틴 ${st.routines.length}개</p>
@@ -725,6 +721,7 @@ document.addEventListener('click', (e) => {
         const val = Math.max(0, Math.min(max, Math.round((cur + v) * 100) / 100));
         sets[s][k] = val;
         if (k === 'kg' || k === 'rest') for (let j = s + 1; j < sets.length; j++) { if (sets[j].done) continue; sets[j][k] = val; }
+        if (k === 'rest') x.settings.rest = val || x.settings.rest;
       });
       render(true);
       break;
