@@ -162,3 +162,7 @@ p { margin: 0; }
 .tray::-webkit-scrollbar { display: none; }
 .tray > span { flex-shrink: 0; margin-right: 2px; }
 .tray-chip { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 8px 0 12px; border: 0; border-radius: 17px; background: var(--ink); color: #fff; font-size: 13px; cursor: pointer; }
+.rest-step { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.rest-step b { min-width: 90px; text-align: center; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.rest-step button { min-height: 44px; border: 0; border-radius: 12px; background: var(--soft); font-weight: 700; cursor: pointer; }
+.rest-set { gap: 10px; }

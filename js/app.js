@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.1.2';
+const APP_VERSION = '0.1.3';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -235,11 +235,25 @@ VIEWS.workout = () => {
       <div class="center"><b>${esc(a.routineName)}</b><p class="muted sm"><span id="elapsed">${mmss((Date.now() - a.start) / 1000)}</span> 경과 · ${doneSets}/${totalSets}세트</p></div>
       <button class="icon-btn" data-act="cancel-workout" aria-label="운동 취소">${icon('x')}</button>
     </header>
+    <section class="card rest-set">
+      <div class="row between"><div><b>세트 사이 휴식</b><p class="muted sm">세트 완료를 누르면 이 시간으로 타이머가 시작돼요</p></div></div>
+      <div class="rest-step">
+        <button data-act="rest-default" data-v="-15" aria-label="휴식 15초 줄이기">−15초</button>
+        <b>${restText(store.get().settings.rest)}</b>
+        <button data-act="rest-default" data-v="15" aria-label="휴식 15초 늘리기">+15초</button>
+      </div>
+      <div class="chips-row">${[60, 90, 120, 180].map((sec) => `<button class="chip-btn" data-act="set-rest" data-v="${sec}" aria-pressed="${store.get().settings.rest === sec}">${restText(sec)}</button>`).join('')}</div>
+    </section>
     ${cards || '<div class="empty"><p>아직 추가한 운동이 없어요.</p></div>'}
     <a class="btn ghost full" href="#/pick/active">+ 운동 추가</a>
     <button class="btn primary big full" data-act="finish">운동 완료하고 달력에 기록</button>
     <div class="spacer"></div>`;
 };
+
+function restText(sec) {
+  const m = Math.floor(sec / 60), r = sec % 60;
+  return m && r ? `${m}분 ${r}초` : m ? `${m}분` : `${r}초`;
+}
 
 function tickSet(i, s) {
   let nowDone = false;
@@ -463,9 +477,11 @@ VIEWS.calendar = (sel) => {
 VIEWS.settings = () => {
   const st = store.get();
   const lb = st.settings.lastBackup ? new Date(st.settings.lastBackup) : null;
-  const rests = [60, 90, 120, 180].map((s) => `<button class="chip-btn" data-act="set-rest" data-v="${s}" aria-pressed="${st.settings.rest === s}">${s >= 120 ? s / 60 + '분' : s + '초'}</button>`).join('');
+  const rests = [60, 90, 120, 180].map((s) => `<button class="chip-btn" data-act="set-rest" data-v="${s}" aria-pressed="${st.settings.rest === s}">${restText(s)}</button>`).join('');
   return `<header class="top"><h1>설정</h1></header>
-    <section class="card"><h3>휴식 타이머</h3><p class="muted sm">세트 완료를 누르면 자동으로 시작돼요.</p><div class="chips-row">${rests}</div></section>
+    <section class="card"><h3>휴식 타이머</h3><p class="muted sm">세트 완료를 누르면 자동으로 시작돼요. 운동 중 화면에서도 바꿀 수 있어요.</p>
+      <div class="rest-step"><button data-act="rest-default" data-v="-15" aria-label="휴식 15초 줄이기">−15초</button><b>${restText(st.settings.rest)}</b><button data-act="rest-default" data-v="15" aria-label="휴식 15초 늘리기">+15초</button></div>
+      <div class="chips-row">${rests}</div></section>
     <section class="card"><h3>백업</h3>
       <p class="muted sm">기록은 이 폰에만 저장돼요. 앱(홈 화면 아이콘)이나 브라우저 데이터를 지우면 기록도 사라지니, 가끔 백업 파일을 구글 드라이브나 카톡 나와의 채팅에 보관해 두세요.</p>
       <p class="sm">마지막 백업: <b>${lb ? `${lb.getFullYear()}.${lb.getMonth() + 1}.${lb.getDate()}` : '없음'}</b> · 운동 기록 ${st.sessions.length}개 · 루틴 ${st.routines.length}개</p>
@@ -616,6 +632,7 @@ document.addEventListener('click', (e) => {
     case 'cal-move': { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + v, 1); render(); break; }
     case 'session-delete': if (confirm('이 운동 기록을 삭제할까요? 되돌릴 수 없어요.')) { store.update((x) => { x.sessions = x.sessions.filter((q) => q.id !== id); }); render(true); } break;
     case 'set-rest': store.update((x) => { x.settings.rest = v; }); render(true); break;
+    case 'rest-default': store.update((x) => { x.settings.rest = Math.max(15, Math.min(600, x.settings.rest + v)); }); render(true); break;
     case 'backup-export': exportBackup(); break;
     case 'reset-all': if (confirm('모든 루틴과 운동 기록을 지울까요?') && confirm('정말 지울까요? 백업이 없으면 되돌릴 수 없어요.')) { store.resetAll(); go(''); render(); } break;
     case 'update-app': applyUpdate(); break;
