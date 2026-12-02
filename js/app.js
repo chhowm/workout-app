@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.1.6';
+const APP_VERSION = '0.2.0';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -82,6 +82,7 @@ const ICON = {
   down: '<path d="M6 9l6 6 6-6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   play: '<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
 };
 const icon = (n, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -202,45 +203,130 @@ VIEWS.workout = () => {
   if (!a) return `<div class="empty"><p>진행 중인 운동이 없어요.</p><a class="btn primary" href="#/">홈으로</a></div>`;
   const totalSets = a.items.reduce((n, it) => n + it.sets.length, 0);
   const doneSets = a.items.reduce((n, it) => n + it.sets.filter((s) => s.done).length, 0);
-  const cards = a.items.map((it, idx) => {
-    const ex = exById(it.exId);
-    const prev = lastSetsFor(it.exId, a.start);
-    const prevTxt = prev ? `지난번 (${Number(prev.date.slice(5, 7))}/${Number(prev.date.slice(8))}) · ${prev.sets.map((s) => (Number(s.kg) ? `${fmtKg(s.kg)}kg×${s.reps}` : `${s.reps}${unitLabel(it.exId)}`)).join(', ')}` : '처음 하는 운동이에요';
-    const unit = unitLabel(it.exId);
-    const rows = it.sets.map((s, si) => `
-      <div class="set ${s.done ? 'is-done' : ''}">
-        <span class="set-n">${si + 1}</span>
-        <label class="field"><input type="number" inputmode="decimal" step="0.5" min="0" value="${esc(fmtKg(s.kg))}" placeholder="0" data-in="kg" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 무게(kg)"></label>
-        <label class="field"><input type="number" inputmode="numeric" min="0" value="${esc(s.reps)}" placeholder="0" data-in="reps" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 ${unit}"></label>
-        <label class="field rest-field"><select data-in="rest" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 끝나고 휴식 시간">${restOptions(restOf(s))}</select></label>
-        <button class="tick" data-act="tick" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 ${s.done ? '완료 취소' : '완료'}" aria-pressed="${s.done}">${icon('check', 20)}</button>
-      </div>`).join('');
-    return `<section class="card ex-card" id="ex-${idx}">
-      <div class="row between top-align">
-        <div class="grow"><h3>${esc(ex.name)}</h3><p class="muted sm"><span class="pdot" style="background:${partOf(ex.part).color}"></span>${partOf(ex.part).name} · ${esc(ex.muscles || equipName(ex.equip))}</p></div>
-        <button class="icon-btn" data-act="remove-ex" data-i="${idx}" aria-label="${esc(ex.name)} 빼기">${icon('x', 18)}</button>
-      </div>
-      <p class="prev">${esc(prevTxt)}</p>
-      <div class="set head"><span>세트</span><span>무게(kg)</span><span>${unit === '초' ? '시간(초)' : '횟수'}</span><span>휴식</span><span>완료</span></div>
-      ${rows}
-      <div class="row gap">
-        <button class="btn small ghost" data-act="add-set" data-i="${idx}">+ 세트 추가</button>
-        ${it.sets.length > 1 ? `<button class="btn small ghost" data-act="del-set" data-i="${idx}">− 마지막 세트</button>` : ''}
-      </div>
-    </section>`;
-  }).join('');
-
-  return `
+  const cur = Math.min(a.cur || 0, Math.max(0, a.items.length - 1));
+  const head = `
     <header class="top sticky">
       <a class="icon-btn" href="#/" aria-label="홈으로">${icon('back')}</a>
       <div class="center"><b>${esc(a.routineName)}</b><p class="muted sm"><span id="elapsed">${mmss((Date.now() - a.start) / 1000)}</span> 경과 · ${doneSets}/${totalSets}세트</p></div>
       <button class="icon-btn" data-act="cancel-workout" aria-label="운동 취소">${icon('x')}</button>
-    </header>
-    ${cards || '<div class="empty"><p>아직 추가한 운동이 없어요.</p></div>'}
-    <a class="btn ghost full" href="#/pick/active">+ 운동 추가</a>
-    <button class="btn primary big full" data-act="finish">운동 완료하고 달력에 기록</button>
-    <div class="spacer"></div>`;
+    </header>`;
+  if (!a.items.length) {
+    return `${head}<div class="empty"><p>아직 추가한 운동이 없어요.</p></div><a class="btn primary big full" href="#/pick/active">+ 운동 추가</a>`;
+  }
+  const tabs = a.items.map((it, i) => {
+    const d = it.sets.filter((s) => s.done).length;
+    const all = it.sets.length && d === it.sets.length;
+    return `<button class="ex-tab ${all ? 'all' : ''}" data-act="ex-go" data-i="${i}" aria-pressed="${i === cur}">${all ? icon('check', 14) : ''}${esc(exById(it.exId).name)} <span>${d}/${it.sets.length}</span></button>`;
+  }).join('');
+  const it = a.items[cur];
+  const ex = exById(it.exId);
+  const unit = unitLabel(it.exId);
+  const sel = Math.min(a.sel == null ? firstUndone(it) : a.sel, it.sets.length - 1);
+  const stats = exStats(it, a.start);
+  const statBox = (st) => `<div class="stat"><p class="muted sm">${st.label} ${st.today > 0 && st.today >= st.best ? '<span class="star on">★</span>' : '<span class="star">☆</span>'}</p>
+      <p class="big">${st.fmt(st.today)}<small>${st.unit}</small></p>
+      <p class="muted sm">이전 ${st.prev ? st.fmt(st.prev) + st.unit : '없음'}</p><p class="muted sm">최고 ${st.best ? st.fmt(st.best) + st.unit : '없음'}</p></div>`;
+
+  const rows = it.sets.map((s, si) => {
+    const open = si === sel;
+    const summary = setSummary(it.exId, s);
+    return `<div class="srow ${s.done ? 'is-done' : ''} ${open ? 'open' : ''}">
+      <div class="srow-main">
+        <button class="s-check" data-act="tick" data-i="${cur}" data-s="${si}" aria-pressed="${s.done}" aria-label="${si + 1}세트 ${s.done ? '완료 취소' : '완료'}">${icon('check', 20)}</button>
+        <button class="s-body" data-act="set-sel" data-s="${si}" aria-expanded="${open}">
+          <span class="s-num">${si + 1}</span>
+          <span class="s-sum"><b>${summary}</b><span class="muted sm">휴식 ${restClock(restOf(s))}</span></span>
+          <span class="s-chev">${icon(open ? 'up' : 'down', 20)}</span>
+        </button>
+        <button class="icon-btn s-del" data-act="set-del" data-i="${cur}" data-s="${si}" aria-label="${si + 1}세트 삭제">${icon('trash', 18)}</button>
+      </div>
+      ${open ? `<div class="s-edit">
+        ${isTime(it.exId) ? '' : editRow('무게', 'kg', 'kg', fmtKg(s.kg), cur, si, 2.5, 'decimal')}
+        ${editRow(isTime(it.exId) ? '시간' : '횟수', 'reps', unit, s.reps, cur, si, 1, 'numeric')}
+        <div class="e-row"><span class="e-lbl">휴식</span><span class="e-val clock">${restClock(restOf(s))}</span>
+          <button class="e-btn" data-act="bump" data-k="rest" data-i="${cur}" data-s="${si}" data-v="-15">−15</button>
+          <button class="e-btn" data-act="bump" data-k="rest" data-i="${cur}" data-s="${si}" data-v="15">+15</button></div>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+
+  const next = nextTarget(a);
+  const nextTxt = next ? `${next.i === cur ? '' : esc(exById(a.items[next.i].exId).name) + ' · '}${next.s + 1}세트` : '';
+  return `${head}
+    <div class="ex-tabs">${tabs}<a class="ex-tab add" href="#/pick/active">+ 추가</a></div>
+    <section class="card ex-focus">
+      <div class="row between top-align">
+        <div class="grow"><h2 class="ex-name">${esc(ex.name)}</h2><p class="muted sm"><span class="pdot" style="background:${partOf(ex.part).color}"></span>${partOf(ex.part).name} · ${esc(ex.muscles || equipName(ex.equip))}</p></div>
+        <button class="icon-btn" data-act="remove-ex" data-i="${cur}" aria-label="${esc(ex.name)} 빼기">${icon('x', 18)}</button>
+      </div>
+      <div class="stats2">${statBox(stats[0])}${statBox(stats[1])}</div>
+    </section>
+    <section class="card sets">${rows}</section>
+    <div class="row gap">
+      <button class="btn small ghost grow" data-act="add-set" data-i="${cur}">+ 세트 추가</button>
+      <button class="btn small ghost grow" data-act="load-prev" data-i="${cur}" ${lastSetsFor(it.exId, a.start) ? '' : 'disabled'}>지난 기록 불러오기</button>
+    </div>
+    <button class="btn primary full" data-act="finish">운동 완료하고 달력에 기록</button>
+    <div class="spacer tall"></div>
+    <div class="next-bar">
+      <div class="next-info" id="next-info">${next ? `<span class="sm">다음 · ${nextTxt}</span><b>${setSummary(a.items[next.i].exId, a.items[next.i].sets[next.s])}</b>` : '<span class="sm">모든 세트 완료</span><b>수고했어요</b>'}</div>
+      ${next ? `<button class="next-btn" data-act="next-check">다음 세트 체크</button>` : `<button class="next-btn" data-act="finish">운동 완료</button>`}
+    </div>`;
 };
+
+function editRow(label, k, unit, val, i, s, step, mode) {
+  return `<div class="e-row"><span class="e-lbl">${label}</span>
+    <label class="e-val"><input type="number" inputmode="${mode}" min="0" step="${step}" value="${esc(val)}" placeholder="0" data-in="${k}" data-i="${i}" data-s="${s}" aria-label="${label}"><em>${unit}</em></label>
+    <button class="e-btn" data-act="bump" data-k="${k}" data-i="${i}" data-s="${s}" data-v="${-step}">−${step}</button>
+    <button class="e-btn" data-act="bump" data-k="${k}" data-i="${i}" data-s="${s}" data-v="${step}">+${step}</button></div>`;
+}
+function setSummary(exId, s) {
+  const reps = `${s.reps === '' || s.reps == null ? 0 : s.reps}${unitLabel(exId)}`;
+  return Number(s.kg) ? `${fmtKg(s.kg)}kg × ${reps}` : reps;
+}
+function restClock(sec) {
+  return sec ? `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}` : '없음';
+}
+function firstUndone(it) {
+  const k = it.sets.findIndex((s) => !s.done);
+  return k < 0 ? it.sets.length - 1 : k;
+}
+function nextTarget(a) {
+  const cur = a.cur || 0;
+  const order = [...a.items.keys()].slice(cur).concat([...a.items.keys()].slice(0, cur));
+  for (const i of order) {
+    const s = a.items[i].sets.findIndex((x) => !x.done);
+    if (s >= 0) return { i, s };
+  }
+  return null;
+}
+function exStats(it, beforeTs) {
+  const done = it.sets.filter((s) => s.done);
+  const hist = store.get().sessions.filter((s) => s.start < beforeTs).sort((x, y) => x.start - y.start)
+    .map((s) => s.items.find((q) => q.exId === it.exId)).filter(Boolean);
+  const max = (arr, f) => arr.reduce((m, x) => Math.max(m, f(x)), 0);
+  const sum = (arr, f) => arr.reduce((n, x) => n + f(x), 0);
+  const kg = (x) => Number(x.kg) || 0, reps = (x) => Number(x.reps) || 0, vol = (x) => kg(x) * reps(x);
+  const last = hist[hist.length - 1];
+  const useKg = !isTime(it.exId) && (done.some((x) => kg(x) > 0) || it.sets.some((x) => kg(x) > 0) || hist.some((h) => h.sets.some((x) => kg(x) > 0)));
+  const n = (v) => fmtNum(v);
+  if (isTime(it.exId)) {
+    return [
+      { label: '최대 시간', unit: '초', fmt: n, today: max(done, reps), prev: last ? max(last.sets, reps) : 0, best: max(hist, (h) => max(h.sets, reps)) },
+      { label: '총 시간', unit: '초', fmt: n, today: sum(done, reps), prev: last ? sum(last.sets, reps) : 0, best: max(hist, (h) => sum(h.sets, reps)) },
+    ];
+  }
+  if (useKg) {
+    return [
+      { label: '최고 무게', unit: 'kg', fmt: fmtKg, today: max(done, kg), prev: last ? max(last.sets, kg) : 0, best: max(hist, (h) => max(h.sets, kg)) },
+      { label: '총 볼륨', unit: 'kg', fmt: n, today: sum(done, vol), prev: last ? sum(last.sets, vol) : 0, best: max(hist, (h) => sum(h.sets, vol)) },
+    ];
+  }
+  return [
+    { label: '최대 반복', unit: '회', fmt: n, today: max(done, reps), prev: last ? max(last.sets, reps) : 0, best: max(hist, (h) => max(h.sets, reps)) },
+    { label: '총 반복', unit: '회', fmt: n, today: sum(done, reps), prev: last ? sum(last.sets, reps) : 0, best: max(hist, (h) => sum(h.sets, reps)) },
+  ];
+}
 
 function restOf(set) {
   return set.rest != null ? Number(set.rest) : store.get().settings.rest;
@@ -262,17 +348,35 @@ function restText(sec) {
 function tickSet(i, s) {
   let nowDone = false;
   store.update((st) => {
-    const set = st.active.items[i].sets[s];
+    const it = st.active.items[i];
+    const set = it.sets[s];
     set.done = !set.done;
     nowDone = set.done;
     if (set.done) {
       const r = restOf(set);
       st.active.restEnd = r ? Date.now() + r * 1000 : 0;
       st.active.restTotal = r;
+      st.active.cur = i;
+      st.active.sel = firstUndone(it);
+    } else {
+      st.active.sel = s;
     }
   });
   if (nowDone) { ensureAudio(); if (navigator.vibrate) navigator.vibrate(30); }
   render(true);
+}
+
+function nextCheck() {
+  const a = store.get().active;
+  const t = nextTarget(a);
+  if (!t) return;
+  tickSet(t.i, t.s);
+  const it = store.get().active.items[t.i];
+  // 이 운동을 다 끝냈으면 다음 운동으로 넘어가요
+  if (it.sets.every((x) => x.done)) {
+    const n = nextTarget(store.get().active);
+    if (n && n.i !== t.i) { store.update((st) => { st.active.cur = n.i; st.active.sel = n.s; }); render(); toast(`다음 운동: ${exById(store.get().active.items[n.i].exId).name}`); }
+  }
 }
 
 function finishWorkout() {
@@ -375,6 +479,8 @@ function pickAdd() {
         });
         st.active.items.push({ exId: id, target: 10, sets });
       }
+      st.active.cur = st.active.items.length - ids.length;
+      st.active.sel = null;
     });
     pickState.target = '';
     go('workout');
@@ -606,9 +712,41 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'tick': tickSet(i, s); break;
-    case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, rest: restOf(l), done: false }); }); render(true); break;
+    case 'next-check': nextCheck(); break;
+    case 'ex-go': store.update((x) => { x.active.cur = i; x.active.sel = null; }); render(); break;
+    case 'set-sel': store.update((x) => { x.active.sel = x.active.sel === s ? -1 : s; }); render(true); break;
+    case 'set-del': store.update((x) => { const it = x.active.items[i]; if (it.sets.length > 1) { it.sets.splice(s, 1); x.active.sel = Math.min(s, it.sets.length - 1); } }); render(true); break;
+    case 'bump': {
+      const k = el.dataset.k;
+      store.update((x) => {
+        const sets = x.active.items[i].sets;
+        const cur = k === 'rest' ? restOf(sets[s]) : Number(sets[s][k]) || 0;
+        const max = k === 'rest' ? 600 : 9999;
+        const val = Math.max(0, Math.min(max, Math.round((cur + v) * 100) / 100));
+        sets[s][k] = val;
+        if (k === 'kg' || k === 'rest') for (let j = s + 1; j < sets.length; j++) { if (sets[j].done) continue; sets[j][k] = val; }
+      });
+      render(true);
+      break;
+    }
+    case 'load-prev': {
+      const it = st.active.items[i];
+      const prev = lastSetsFor(it.exId, st.active.start);
+      if (!prev) return;
+      store.update((x) => {
+        const sets = x.active.items[i].sets;
+        const done = sets.filter((q) => q.done);
+        const rest = prev.sets.slice(done.length).map((p) => ({ kg: p.kg, reps: p.reps, rest: p.rest != null ? p.rest : x.settings.rest, done: false }));
+        x.active.items[i].sets = [...done, ...rest];
+        if (!x.active.items[i].sets.length) x.active.items[i].sets = prev.sets.map((p) => ({ kg: p.kg, reps: p.reps, rest: p.rest, done: false }));
+        x.active.sel = firstUndone(x.active.items[i]);
+      });
+      toast('지난 기록을 불러왔어요'); render(true);
+      break;
+    }
+    case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, rest: restOf(l), done: false }); x.active.sel = it.sets.length - 1; }); render(true); break;
     case 'del-set': store.update((x) => { x.active.items[i].sets.pop(); }); render(true); break;
-    case 'remove-ex': if (confirm(`${exById(st.active.items[i].exId).name}을(를) 오늘 운동에서 뺄까요?`)) { store.update((x) => { x.active.items.splice(i, 1); }); render(true); } break;
+    case 'remove-ex': if (confirm(`${exById(st.active.items[i].exId).name}을(를) 오늘 운동에서 뺄까요?`)) { store.update((x) => { x.active.items.splice(i, 1); x.active.cur = Math.max(0, Math.min(x.active.cur || 0, x.active.items.length - 1)); x.active.sel = null; }); render(); } break;
     case 'cancel-workout': if (confirm('운동을 취소할까요? 오늘 입력한 세트는 저장되지 않아요.')) { store.update((x) => { x.active = null; }); go(''); } break;
     case 'finish': finishWorkout(); break;
     case 'rest-add': store.update((x) => { x.active.restEnd = Math.max(Date.now() + 1000, x.active.restEnd + v * 1000); x.active.restTotal = Math.max(x.active.restTotal, Math.ceil((x.active.restEnd - Date.now()) / 1000)); }); renderRest(); break;
@@ -671,6 +809,7 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.matches('.e-val input')) { render(true); return; }
   if (e.target.dataset.in === 'rest') {
     const el = e.target, i = Number(el.dataset.i), s = Number(el.dataset.s), val = Number(el.value);
     store.update((x) => {
