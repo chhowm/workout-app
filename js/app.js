@@ -1,0 +1,684 @@
+import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
+import * as store from './store.js';
+
+const APP_VERSION = '0.1.0';
+const $app = document.getElementById('app');
+const $nav = document.getElementById('nav');
+const $rest = document.getElementById('rest');
+const $toast = document.getElementById('toast');
+
+// ---------- 공통 도우미 ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const fmtNum = (n) => Math.round(n).toLocaleString('ko-KR');
+const fmtKg = (n) => (n === '' || n == null ? '' : String(Math.round(Number(n) * 100) / 100));
+const mmss = (sec) => `${Math.floor(sec / 60)}:${pad(Math.max(0, Math.floor(sec % 60)))}`;
+const partOf = (id) => PARTS.find((p) => p.id === id) || PARTS[6];
+const equipName = (id) => (EQUIPS.find((e) => e.id === id) || {}).name || '';
+
+function allExercises() {
+  return [...EXERCISES, ...store.get().custom];
+}
+function exById(id) {
+  return allExercises().find((e) => e.id === id) || { id, name: '삭제된 운동', part: 'full', equip: 'body', muscles: '' };
+}
+const isTime = (id) => TIME_BASED.has(id);
+const unitLabel = (id) => (isTime(id) ? '초' : '회');
+
+function setVolume(exId, s) {
+  if (!s.done) return 0;
+  const reps = Number(s.reps) || 0;
+  const kg = Number(s.kg) || 0;
+  if (isTime(exId)) return 0;
+  return kg > 0 ? kg * reps : 0;
+}
+function sessionStats(sess) {
+  let sets = 0, volume = 0;
+  const parts = new Set();
+  for (const it of sess.items) {
+    for (const s of it.sets) if (s.done) { sets++; volume += setVolume(it.exId, s); }
+    if (it.sets.some((s) => s.done)) parts.add(exById(it.exId).part);
+  }
+  const minutes = sess.end && sess.start ? Math.max(1, Math.round((sess.end - sess.start) / 60000)) : 0;
+  return { sets, volume, parts: [...parts], minutes };
+}
+function lastSetsFor(exId, beforeTs = Infinity) {
+  const list = store.get().sessions.filter((s) => s.start < beforeTs).sort((a, b) => b.start - a.start);
+  for (const s of list) {
+    const it = s.items.find((i) => i.exId === exId);
+    if (it && it.sets.some((x) => x.done)) return { date: s.date, sets: it.sets.filter((x) => x.done) };
+  }
+  return null;
+}
+function bestKg(exId, beforeTs = Infinity) {
+  let best = 0;
+  for (const s of store.get().sessions) {
+    if (s.start >= beforeTs) continue;
+    const it = s.items.find((i) => i.exId === exId);
+    if (it) for (const x of it.sets) if (x.done) best = Math.max(best, Number(x.kg) || 0);
+  }
+  return best;
+}
+
+function toast(msg) {
+  $toast.textContent = msg;
+  $toast.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $toast.classList.remove('on'), 2200);
+}
+
+const ICON = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  list: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  play: '<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+};
+const icon = (n, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+
+// ---------- 라우터 ----------
+function route() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [name, arg] = h.split('/');
+  return { name: name || 'home', arg: arg ? decodeURIComponent(arg) : '' };
+}
+function go(path) {
+  location.hash = '#/' + path;
+}
+
+const VIEWS = {};
+let lastRoute = '';
+
+function render(keepScroll = false) {
+  const r = route();
+  const key = r.name + '/' + r.arg;
+  const y = window.scrollY;
+  if (r.name === 'calendar' && !lastRoute.startsWith('calendar/')) calMonth = null;
+  const view = VIEWS[r.name] || VIEWS.home;
+  $app.innerHTML = view(r.arg);
+  const tab = { home: 'home', calendar: 'calendar', routines: 'routines', routine: 'routines', settings: 'settings' }[r.name];
+  $nav.hidden = !tab;
+  $nav.querySelectorAll('a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false'));
+  if (keepScroll && key === lastRoute) window.scrollTo(0, y);
+  else if (key !== lastRoute) window.scrollTo(0, 0);
+  lastRoute = key;
+  if (r.name === 'pick') renderPickList();
+  renderRest();
+  manageWakeLock(r.name === 'workout');
+}
+
+window.addEventListener('hashchange', () => render());
+
+// ---------- 홈 ----------
+VIEWS.home = () => {
+  const st = store.get();
+  const now = new Date();
+  const today = ymd(now);
+  const wd = now.getDay();
+  const parts = [];
+
+  parts.push(`<header class="top"><div><p class="muted sm">${now.getMonth() + 1}월 ${now.getDate()}일 ${WEEK[wd]}요일</p><h1>오늘의 운동</h1></div></header>`);
+
+  if (st.active) {
+    const done = st.active.items.reduce((n, it) => n + it.sets.filter((s) => s.done).length, 0);
+    parts.push(`<section class="hero"><p class="eyebrow">운동 중</p><h2>${esc(st.active.routineName)}</h2><p class="hero-sub">${done}세트 완료 · ${mmss((Date.now() - st.active.start) / 1000)} 경과</p><a class="btn primary big" href="#/workout">${icon('play', 18)} 이어서 하기</a></section>`);
+  } else if (st.routines.length) {
+    const todays = st.routines.filter((r) => (r.days || []).includes(wd));
+    const pick = todays[0] || null;
+    if (pick) {
+      parts.push(`<section class="hero"><p class="eyebrow">오늘의 루틴</p><h2>${esc(pick.name)}</h2><p class="hero-sub">운동 ${pick.items.length}개 · ${pick.items.reduce((n, i) => n + i.sets, 0)}세트</p><div class="chips dark">${pick.items.map((i) => `<span>${esc(exById(i.exId).name)}</span>`).join('')}</div><button class="btn primary big" data-act="start" data-id="${pick.id}">${icon('play', 18)} 운동 시작</button></section>`);
+    }
+    const others = st.routines.filter((r) => r !== pick);
+    if (others.length) {
+      parts.push(`<section class="card"><h3>${pick ? '다른 루틴으로 하기' : '루틴 골라서 시작'}</h3>${others.map((r) => `<div class="row"><div class="grow"><b>${esc(r.name)}</b><p class="muted sm">${daysText(r.days)} · 운동 ${r.items.length}개</p></div><button class="btn small dark" data-act="start" data-id="${r.id}">시작</button></div>`).join('')}</section>`);
+    }
+  } else {
+    parts.push(`<section class="hero"><p class="eyebrow">처음 오셨네요</p><h2>루틴부터 만들어 볼까요?</h2><p class="hero-sub">요일별로 할 운동을 정해두면 홈에서 바로 시작할 수 있어요.</p><button class="btn primary big" data-act="new-routine">+ 새 루틴 만들기</button></section>`);
+  }
+  if (!st.active) parts.push(`<button class="btn ghost full" data-act="start-free">루틴 없이 바로 운동 시작</button>`);
+
+  // 이번 주
+  const monday = new Date(now); monday.setDate(now.getDate() - ((wd + 6) % 7));
+  const daysHtml = DAY_ORDER.map((d, i) => {
+    const dt = new Date(monday); dt.setDate(monday.getDate() + i);
+    const key = ymd(dt);
+    const has = st.sessions.some((s) => s.date === key);
+    const cls = has ? 'done' : key === today ? 'today' : '';
+    return `<div class="wday"><span class="muted sm">${WEEK[d]}</span><span class="dot ${cls}">${has ? icon('check', 16) : dt.getDate()}</span></div>`;
+  }).join('');
+  const weekCount = DAY_ORDER.filter((_, i) => { const dt = new Date(monday); dt.setDate(monday.getDate() + i); return st.sessions.some((s) => s.date === ymd(dt)); }).length;
+  parts.push(`<section class="card"><div class="row between"><h3>이번 주</h3><span class="muted sm">${weekCount}일 운동</span></div><div class="week">${daysHtml}</div></section>`);
+
+  const last = [...st.sessions].sort((a, b) => b.start - a.start)[0];
+  if (last) {
+    const s = sessionStats(last);
+    const d = parseYmd(last.date);
+    parts.push(`<a class="card link" href="#/calendar/${last.date}"><p class="muted sm">지난 운동 · ${d.getMonth() + 1}/${d.getDate()}</p><b>${esc(last.routineName)}</b><p class="muted sm">${s.minutes}분 · ${s.sets}세트 · 총 볼륨 ${fmtNum(s.volume)}kg</p></a>`);
+  }
+
+  const lb = st.settings.lastBackup;
+  if (st.sessions.length >= 3 && (!lb || Date.now() - lb > 14 * 864e5)) {
+    parts.push(`<a class="card warn link" href="#/settings"><b>기록을 백업해 두세요</b><p class="sm">${lb ? '마지막 백업이 2주가 넘었어요.' : '아직 백업한 적이 없어요.'} 앱을 지우거나 폰을 바꾸면 기록이 사라질 수 있어요.</p></a>`);
+  }
+  return parts.join('');
+};
+
+function daysText(days) {
+  if (!days || !days.length) return '요일 미지정';
+  return DAY_ORDER.filter((d) => days.includes(d)).map((d) => WEEK[d]).join('·');
+}
+
+// ---------- 운동 시작/진행 ----------
+function startWorkout(routine) {
+  const now = Date.now();
+  const items = routine
+    ? routine.items.map((ri) => {
+        const prev = lastSetsFor(ri.exId);
+        const sets = Array.from({ length: ri.sets }, (_, i) => {
+          const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
+          return { kg: p ? p.kg : '', reps: p ? p.reps : ri.reps, done: false };
+        });
+        return { exId: ri.exId, target: ri.reps, sets };
+      })
+    : [];
+  store.update((st) => {
+    st.active = { id: store.uid(), routineId: routine ? routine.id : null, routineName: routine ? routine.name : '자유 운동', start: now, items, restEnd: 0, restTotal: 0 };
+  });
+  go(routine ? 'workout' : 'pick/active');
+}
+
+VIEWS.workout = () => {
+  const a = store.get().active;
+  if (!a) return `<div class="empty"><p>진행 중인 운동이 없어요.</p><a class="btn primary" href="#/">홈으로</a></div>`;
+  const totalSets = a.items.reduce((n, it) => n + it.sets.length, 0);
+  const doneSets = a.items.reduce((n, it) => n + it.sets.filter((s) => s.done).length, 0);
+  const cards = a.items.map((it, idx) => {
+    const ex = exById(it.exId);
+    const prev = lastSetsFor(it.exId, a.start);
+    const prevTxt = prev ? `지난번 (${Number(prev.date.slice(5, 7))}/${Number(prev.date.slice(8))}) · ${prev.sets.map((s) => (Number(s.kg) ? `${fmtKg(s.kg)}kg×${s.reps}` : `${s.reps}${unitLabel(it.exId)}`)).join(', ')}` : '처음 하는 운동이에요';
+    const unit = unitLabel(it.exId);
+    const rows = it.sets.map((s, si) => `
+      <div class="set ${s.done ? 'is-done' : ''}">
+        <span class="set-n">${si + 1}</span>
+        <label class="field"><input type="number" inputmode="decimal" step="0.5" min="0" value="${esc(fmtKg(s.kg))}" placeholder="0" data-in="kg" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 무게"><em>kg</em></label>
+        <label class="field"><input type="number" inputmode="numeric" min="0" value="${esc(s.reps)}" placeholder="0" data-in="reps" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 ${unit}"><em>${unit}</em></label>
+        <button class="tick" data-act="tick" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 ${s.done ? '완료 취소' : '완료'}" aria-pressed="${s.done}">${icon('check', 20)}</button>
+      </div>`).join('');
+    return `<section class="card ex-card" id="ex-${idx}">
+      <div class="row between top-align">
+        <div class="grow"><h3>${esc(ex.name)}</h3><p class="muted sm"><span class="pdot" style="background:${partOf(ex.part).color}"></span>${partOf(ex.part).name} · ${esc(ex.muscles || equipName(ex.equip))}</p></div>
+        <button class="icon-btn" data-act="remove-ex" data-i="${idx}" aria-label="${esc(ex.name)} 빼기">${icon('x', 18)}</button>
+      </div>
+      <p class="prev">${esc(prevTxt)}</p>
+      <div class="set head"><span>세트</span><span>무게</span><span>${unit === '초' ? '시간' : '횟수'}</span><span>완료</span></div>
+      ${rows}
+      <div class="row gap">
+        <button class="btn small ghost" data-act="add-set" data-i="${idx}">+ 세트 추가</button>
+        ${it.sets.length > 1 ? `<button class="btn small ghost" data-act="del-set" data-i="${idx}">− 마지막 세트</button>` : ''}
+      </div>
+    </section>`;
+  }).join('');
+
+  return `
+    <header class="top sticky">
+      <a class="icon-btn" href="#/" aria-label="홈으로">${icon('back')}</a>
+      <div class="center"><b>${esc(a.routineName)}</b><p class="muted sm"><span id="elapsed">${mmss((Date.now() - a.start) / 1000)}</span> 경과 · ${doneSets}/${totalSets}세트</p></div>
+      <button class="icon-btn" data-act="cancel-workout" aria-label="운동 취소">${icon('x')}</button>
+    </header>
+    ${cards || '<div class="empty"><p>아직 추가한 운동이 없어요.</p></div>'}
+    <a class="btn ghost full" href="#/pick/active">+ 운동 추가</a>
+    <button class="btn primary big full" data-act="finish">운동 완료하고 달력에 기록</button>
+    <div class="spacer"></div>`;
+};
+
+function tickSet(i, s) {
+  let nowDone = false;
+  store.update((st) => {
+    const set = st.active.items[i].sets[s];
+    set.done = !set.done;
+    nowDone = set.done;
+    if (set.done) {
+      st.active.restEnd = Date.now() + st.settings.rest * 1000;
+      st.active.restTotal = st.settings.rest;
+    }
+  });
+  if (nowDone) { ensureAudio(); if (navigator.vibrate) navigator.vibrate(30); }
+  render(true);
+}
+
+function finishWorkout() {
+  const a = store.get().active;
+  const items = a.items
+    .map((it) => ({ exId: it.exId, sets: it.sets.filter((s) => s.done).map((s) => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0, done: true })) }))
+    .filter((it) => it.sets.length);
+  if (!items.length) {
+    if (!confirm('완료한 세트가 없어요. 기록하지 않고 운동을 끝낼까요?')) return;
+    store.update((st) => { st.active = null; });
+    go('');
+    return;
+  }
+  const end = Date.now();
+  const sess = { id: a.id, date: ymd(new Date(a.start)), start: a.start, end, routineId: a.routineId, routineName: a.routineName, items };
+  const prs = items.filter((it) => { const top = Math.max(...it.sets.map((s) => s.kg)); return top > 0 && top > bestKg(it.exId, a.start) && bestKg(it.exId, a.start) > 0; }).map((it) => ({ exId: it.exId, kg: Math.max(...it.sets.map((s) => s.kg)) }));
+  sess.prs = prs;
+  store.update((st) => { st.sessions.push(sess); st.active = null; });
+  go('done/' + sess.id);
+}
+
+VIEWS.done = (id) => {
+  const sess = store.get().sessions.find((s) => s.id === id);
+  if (!sess) return VIEWS.home();
+  const s = sessionStats(sess);
+  const prs = (sess.prs || []).map((p) => `<div class="row between"><span>${esc(exById(p.exId).name)}</span><b>${fmtKg(p.kg)}kg</b></div>`).join('');
+  return `<div class="done-wrap">
+    <div class="done-badge">${icon('check', 40)}</div>
+    <h1>운동 끝! 수고했어요</h1>
+    <p class="muted">${esc(sess.routineName)} 기록을 달력에 저장했어요.</p>
+    <div class="stats3"><div><b>${s.minutes}분</b><span>운동 시간</span></div><div><b>${s.sets}</b><span>세트</span></div><div><b>${fmtNum(s.volume)}</b><span>볼륨(kg)</span></div></div>
+    ${prs ? `<section class="card warm"><h3>새 기록 달성</h3>${prs}</section>` : ''}
+    <a class="btn primary big full" href="#/calendar/${sess.date}">달력에서 보기</a>
+    <a class="btn ghost full" href="#/">홈으로</a>
+  </div>`;
+};
+
+// ---------- 운동 고르기 ----------
+const pickState = { target: '', q: '', part: 'all', equip: 'all', selected: new Set(), showCustom: false };
+
+VIEWS.pick = (target) => {
+  if (pickState.target !== target) Object.assign(pickState, { target, q: '', part: 'all', equip: 'all', selected: new Set(), showCustom: false });
+  const title = target === 'active' ? '운동에 추가' : `${esc((store.get().routines.find((r) => r.id === target) || {}).name || '루틴')}에 추가`;
+  const back = target === 'active' ? '#/workout' : `#/routine/${target}`;
+  const tabs = [{ id: 'all', name: '전체' }, ...PARTS].map((p) => `<button class="tab" data-act="pick-part" data-id="${p.id}" aria-pressed="${pickState.part === p.id}">${p.name}</button>`).join('');
+  const eq = [{ id: 'all', name: '전체 장비' }, ...EQUIPS].map((e) => `<button class="chip-btn" data-act="pick-equip" data-id="${e.id}" aria-pressed="${pickState.equip === e.id}">${e.name}</button>`).join('');
+  return `
+    <header class="top sticky"><a class="icon-btn" href="${back}" aria-label="뒤로">${icon('back')}</a><div class="grow"><b>${title}</b></div></header>
+    <label class="search">${icon('search', 18)}<input type="search" placeholder="운동 이름 검색" value="${esc(pickState.q)}" data-in="pick-q" aria-label="운동 검색"></label>
+    <div class="tabs">${tabs}</div>
+    <div class="chips-row">${eq}</div>
+    <div id="pick-list"></div>
+    ${pickState.showCustom ? customForm() : `<button class="btn ghost full dashed" data-act="custom-open">목록에 없나요? 직접 입력하기</button>`}
+    <div class="spacer"></div>
+    <div class="bottom-bar"><button class="btn primary big full" data-act="pick-add" ${pickState.selected.size ? '' : 'disabled'}>${pickState.selected.size ? `${pickState.selected.size}개 추가하기` : '운동을 골라주세요'}</button></div>`;
+};
+
+function customForm() {
+  return `<section class="card"><h3>직접 입력</h3>
+    <label class="lbl">운동 이름<input class="input" id="c-name" maxlength="30" placeholder="예: 스미스 머신 스쿼트"></label>
+    <div class="grid2">
+      <label class="lbl">부위<select class="input" id="c-part">${PARTS.map((p) => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
+      <label class="lbl">장비<select class="input" id="c-equip">${EQUIPS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}</select></label>
+    </div>
+    <button class="btn dark full" data-act="custom-save">목록에 추가하고 선택</button></section>`;
+}
+
+function renderPickList() {
+  const box = document.getElementById('pick-list');
+  if (!box) return;
+  const q = pickState.q.trim().replace(/\s+/g, '');
+  const list = allExercises().filter((e) =>
+    (pickState.part === 'all' || e.part === pickState.part) &&
+    (pickState.equip === 'all' || e.equip === pickState.equip) &&
+    (!q || e.name.replace(/\s+/g, '').includes(q)));
+  box.innerHTML = list.length
+    ? list.map((e) => {
+        const on = pickState.selected.has(e.id);
+        return `<button class="pick-row" data-act="pick-toggle" data-id="${esc(e.id)}" aria-pressed="${on}">
+          <span class="box">${on ? icon('check', 16) : ''}</span>
+          <span class="grow"><b>${esc(e.name)}</b><span class="muted sm">${equipName(e.equip)} · ${esc(e.level || '직접 입력')} · ${esc(e.muscles || partOf(e.part).name)}</span></span>
+        </button>`;
+      }).join('')
+    : `<p class="muted center pad">찾는 운동이 없어요. 아래에서 직접 입력해 보세요.</p>`;
+}
+
+function pickAdd() {
+  const ids = [...pickState.selected];
+  if (!ids.length) return;
+  if (pickState.target === 'active') {
+    store.update((st) => {
+      for (const id of ids) {
+        const prev = lastSetsFor(id);
+        const sets = Array.from({ length: 3 }, (_, i) => {
+          const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
+          return { kg: p ? p.kg : '', reps: p ? p.reps : (isTime(id) ? 30 : 10), done: false };
+        });
+        st.active.items.push({ exId: id, target: 10, sets });
+      }
+    });
+    pickState.target = '';
+    go('workout');
+  } else {
+    const rid = pickState.target;
+    store.update((st) => {
+      const r = st.routines.find((x) => x.id === rid);
+      for (const id of ids) r.items.push({ exId: id, sets: 3, reps: isTime(id) ? 30 : 10 });
+    });
+    pickState.target = '';
+    go('routine/' + rid);
+  }
+}
+
+// ---------- 루틴 ----------
+VIEWS.routines = () => {
+  const rs = store.get().routines;
+  const list = rs.map((r) => `<a class="card link" href="#/routine/${r.id}"><div class="row between"><div><b class="lg">${esc(r.name)}</b><p class="muted sm">${daysText(r.days)} · 운동 ${r.items.length}개 · ${r.items.reduce((n, i) => n + i.sets, 0)}세트</p></div><span class="muted">›</span></div></a>`).join('');
+  return `<header class="top"><h1>루틴</h1><button class="btn small dark" data-act="new-routine">+ 새 루틴</button></header>
+    ${list || '<div class="empty"><p>아직 루틴이 없어요.</p><p class="muted sm">예: 월·목 상체, 화·금 하체처럼 나눠 보세요.</p></div>'}`;
+};
+
+VIEWS.routine = (id) => {
+  const r = store.get().routines.find((x) => x.id === id);
+  if (!r) return VIEWS.routines();
+  const days = DAY_ORDER.map((d) => `<button class="day" data-act="toggle-day" data-id="${r.id}" data-d="${d}" aria-pressed="${(r.days || []).includes(d)}">${WEEK[d]}</button>`).join('');
+  const items = r.items.map((it, i) => {
+    const ex = exById(it.exId);
+    return `<div class="r-item">
+      <div class="row between"><div class="grow"><b>${esc(ex.name)}</b><p class="muted sm">${partOf(ex.part).name} · ${equipName(ex.equip)}</p></div>
+        <div class="row gap-s">
+          <button class="icon-btn s" data-act="r-move" data-id="${r.id}" data-i="${i}" data-dir="-1" aria-label="위로" ${i === 0 ? 'disabled' : ''}>${icon('up', 18)}</button>
+          <button class="icon-btn s" data-act="r-move" data-id="${r.id}" data-i="${i}" data-dir="1" aria-label="아래로" ${i === r.items.length - 1 ? 'disabled' : ''}>${icon('down', 18)}</button>
+          <button class="icon-btn s" data-act="r-del" data-id="${r.id}" data-i="${i}" aria-label="빼기">${icon('x', 18)}</button>
+        </div></div>
+      <div class="grid2">
+        <div class="stepper"><span class="muted sm">세트</span><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="sets" data-v="-1" aria-label="세트 줄이기">−</button><b>${it.sets}</b><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="sets" data-v="1" aria-label="세트 늘리기">+</button></div>
+        <div class="stepper"><span class="muted sm">${isTime(it.exId) ? '초' : '횟수'}</span><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="reps" data-v="-1" aria-label="줄이기">−</button><b>${it.reps}</b><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="reps" data-v="1" aria-label="늘리기">+</button></div>
+      </div></div>`;
+  }).join('');
+  return `<header class="top sticky"><a class="icon-btn" href="#/routines" aria-label="뒤로">${icon('back')}</a><div class="grow"><b>루틴 편집</b></div><button class="btn small primary" data-act="routine-done">완료</button></header>
+    <section class="card"><label class="lbl">루틴 이름<input class="input" value="${esc(r.name)}" maxlength="20" data-in="r-name" data-id="${r.id}"></label>
+      <p class="lbl">하는 요일</p><div class="days">${days}</div></section>
+    <section class="card"><h3>운동 ${r.items.length}개</h3>${items || '<p class="muted sm">아래 버튼으로 운동을 추가하세요.</p>'}
+      <a class="btn ghost full dashed" href="#/pick/${r.id}">+ 운동 추가</a></section>
+    ${r.items.length ? `<button class="btn primary big full" data-act="start" data-id="${r.id}">${icon('play', 18)} 이 루틴으로 운동 시작</button>` : ''}
+    <button class="btn text danger full" data-act="routine-delete" data-id="${r.id}">루틴 삭제</button>`;
+};
+
+// ---------- 달력 ----------
+let calMonth = null;
+VIEWS.calendar = (sel) => {
+  const st = store.get();
+  const selected = sel || ymd(new Date());
+  if (!calMonth) {
+    const d = parseYmd(selected); calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+  }
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const first = new Date(y, m, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const daysIn = new Date(y, m + 1, 0).getDate();
+  const byDate = {};
+  for (const s of st.sessions) (byDate[s.date] ||= []).push(s);
+  const monthKey = `${y}-${pad(m + 1)}`;
+  const monthSessions = st.sessions.filter((s) => s.date.startsWith(monthKey));
+  const vols = {};
+  for (const s of monthSessions) vols[s.date] = (vols[s.date] || 0) + sessionStats(s).volume + sessionStats(s).sets;
+  const maxV = Math.max(1, ...Object.values(vols));
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span class="cday empty"></span>');
+  const today = ymd(new Date());
+  for (let d = 1; d <= daysIn; d++) {
+    const key = `${monthKey}-${pad(d)}`;
+    const ss = byDate[key] || [];
+    const parts = [...new Set(ss.flatMap((s) => sessionStats(s).parts))];
+    const lvl = ss.length ? Math.min(3, 1 + Math.floor((vols[key] / maxV) * 2.99)) : 0;
+    cells.push(`<button class="cday lv${lvl} ${key === selected ? 'sel' : ''} ${key === today ? 'today' : ''}" data-act="cal-pick" data-id="${key}" aria-label="${m + 1}월 ${d}일${ss.length ? ', 운동함' : ''}"><b>${d}</b><span class="dots">${parts.slice(0, 4).map((p) => `<i style="background:${partOf(p).color}"></i>`).join('')}</span></button>`);
+  }
+  const totalVol = monthSessions.reduce((n, s) => n + sessionStats(s).volume, 0);
+  const daysCount = new Set(monthSessions.map((s) => s.date)).size;
+  const prCount = monthSessions.reduce((n, s) => n + (s.prs || []).length, 0);
+
+  const detail = (byDate[selected] || []).map((s) => {
+    const k = sessionStats(s);
+    const rows = s.items.map((it) => {
+      const ex = exById(it.exId);
+      const top = it.sets.reduce((b, x) => (Number(x.kg) > Number(b.kg) ? x : b), it.sets[0]);
+      const txt = Number(top.kg) ? `${fmtKg(top.kg)}kg×${top.reps}` : `${top.reps}${unitLabel(it.exId)}`;
+      return `<div class="row between sm"><span><span class="pdot" style="background:${partOf(ex.part).color}"></span>${esc(ex.name)}</span><span class="muted">최고 ${txt} · ${it.sets.length}세트</span></div>`;
+    }).join('');
+    return `<section class="card"><div class="row between"><b class="lg">${esc(s.routineName)}</b>${(s.prs || []).length ? `<span class="badge">새 기록 ${s.prs.length}</span>` : ''}</div>
+      <p class="muted sm">${k.minutes}분 · ${k.sets}세트 · 총 볼륨 ${fmtNum(k.volume)}kg</p><div class="stack">${rows}</div>
+      <button class="btn text danger small" data-act="session-delete" data-id="${s.id}">이 기록 삭제</button></section>`;
+  }).join('');
+  const sd = parseYmd(selected);
+  return `<header class="top"><button class="icon-btn" data-act="cal-move" data-v="-1" aria-label="이전 달">${icon('back')}</button><h1 class="center grow">${y}년 ${m + 1}월</h1><button class="icon-btn flip" data-act="cal-move" data-v="1" aria-label="다음 달">${icon('back')}</button></header>
+    <div class="stats3 small"><div><b>${daysCount}일</b><span>운동한 날</span></div><div><b>${fmtNum(totalVol)}</b><span>총 볼륨(kg)</span></div><div><b>${prCount}개</b><span>새 기록</span></div></div>
+    <section class="card cal"><div class="cal-head">${DAY_ORDER.map((d) => `<span>${WEEK[d]}</span>`).join('')}</div><div class="cal-grid">${cells.join('')}</div>
+      <div class="legend">${PARTS.slice(0, 6).map((p) => `<span><i style="background:${p.color}"></i>${p.name}</span>`).join('')}</div></section>
+    <h3 class="sec">${sd.getMonth() + 1}월 ${sd.getDate()}일 (${WEEK[sd.getDay()]})</h3>
+    ${detail || '<p class="muted pad">이 날은 운동 기록이 없어요.</p>'}`;
+};
+
+// ---------- 설정 ----------
+VIEWS.settings = () => {
+  const st = store.get();
+  const lb = st.settings.lastBackup ? new Date(st.settings.lastBackup) : null;
+  const rests = [60, 90, 120, 180].map((s) => `<button class="chip-btn" data-act="set-rest" data-v="${s}" aria-pressed="${st.settings.rest === s}">${s >= 120 ? s / 60 + '분' : s + '초'}</button>`).join('');
+  return `<header class="top"><h1>설정</h1></header>
+    <section class="card"><h3>휴식 타이머</h3><p class="muted sm">세트 완료를 누르면 자동으로 시작돼요.</p><div class="chips-row">${rests}</div></section>
+    <section class="card"><h3>백업</h3>
+      <p class="muted sm">기록은 이 폰에만 저장돼요. 앱(홈 화면 아이콘)이나 브라우저 데이터를 지우면 기록도 사라지니, 가끔 백업 파일을 구글 드라이브나 카톡 나와의 채팅에 보관해 두세요.</p>
+      <p class="sm">마지막 백업: <b>${lb ? `${lb.getFullYear()}.${lb.getMonth() + 1}.${lb.getDate()}` : '없음'}</b> · 운동 기록 ${st.sessions.length}개 · 루틴 ${st.routines.length}개</p>
+      <div class="grid2"><button class="btn dark" data-act="backup-export">백업 내보내기</button><label class="btn ghost">백업 가져오기<input type="file" accept="application/json,.json" data-in="backup-import" hidden></label></div>
+    </section>
+    <section class="card"><h3>앱 정보</h3><p class="sm">버전 ${APP_VERSION}</p><p class="muted sm">운동 목록과 설명은 이 앱을 위해 직접 작성했어요. 이후 버전에서 쓰는 외부 자료와 라이선스는 이 화면에 표시할 예정이에요.</p></section>
+    <button class="btn text danger full" data-act="reset-all">모든 기록 지우기</button>`;
+};
+
+async function exportBackup() {
+  const text = store.exportJSON();
+  const name = `운동기록-백업-${ymd(new Date())}.json`;
+  const file = new File([text], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: '운동 기록 백업' });
+    } else {
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    store.update((st) => { st.settings.lastBackup = Date.now(); });
+    toast('백업 파일을 만들었어요');
+    render(true);
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    toast('백업에 실패했어요');
+  }
+}
+
+async function importBackup(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    if (!confirm('지금 기록을 백업 파일 내용으로 바꿀까요? 현재 폰에 있는 기록은 덮어써져요.')) return;
+    store.importJSON(text);
+    toast('백업을 불러왔어요');
+    render();
+  } catch (e) {
+    alert(e.message || '파일을 읽지 못했어요');
+  }
+}
+
+// ---------- 휴식 타이머 ----------
+let audioCtx = null;
+function ensureAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { /* 소리 없이 진행 */ }
+}
+function beep() {
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  [0, 0.25].forEach((off) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.0001, t + off); g.gain.exponentialRampToValueAtTime(0.3, t + off + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.18);
+    o.start(t + off); o.stop(t + off + 0.2);
+  });
+}
+function renderRest() {
+  const a = store.get().active;
+  const left = a && a.restEnd ? Math.ceil((a.restEnd - Date.now()) / 1000) : 0;
+  if (!a || left <= 0 || route().name !== 'workout') { $rest.hidden = true; return; }
+  $rest.hidden = false;
+  $rest.innerHTML = `<div class="rest-bar" style="width:${Math.min(100, (left / (a.restTotal || 1)) * 100)}%"></div>
+    <div class="rest-in"><div><span class="sm">휴식</span><b>${mmss(left)}</b></div>
+    <div class="row gap-s"><button data-act="rest-add" data-v="-15">−15초</button><button data-act="rest-add" data-v="15">+15초</button><button data-act="rest-skip">건너뛰기</button></div></div>`;
+}
+setInterval(() => {
+  const a = store.get().active;
+  if (!a) return;
+  const el = document.getElementById('elapsed');
+  if (el) el.textContent = mmss((Date.now() - a.start) / 1000);
+  if (a.restEnd) {
+    if (Date.now() >= a.restEnd) {
+      store.update((st) => { st.active.restEnd = 0; });
+      if (route().name === 'workout') { beep(); toast('휴식 끝! 다음 세트 하세요'); }
+    }
+    renderRest();
+  }
+}, 500);
+
+// 화면 꺼짐 방지 (운동 중)
+let wakeLock = null;
+async function manageWakeLock(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { manageWakeLock(route().name === 'workout'); render(true); } });
+
+// ---------- 이벤트 ----------
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const { act, id } = el.dataset;
+  const i = Number(el.dataset.i), s = Number(el.dataset.s), v = Number(el.dataset.v);
+  const st = store.get();
+  switch (act) {
+    case 'start': {
+      if (st.active && !confirm('진행 중인 운동이 있어요. 그 운동을 버리고 새로 시작할까요?')) { go('workout'); return; }
+      startWorkout(st.routines.find((r) => r.id === id));
+      break;
+    }
+    case 'start-free': startWorkout(null); break;
+    case 'new-routine': {
+      const rid = store.uid();
+      store.update((x) => { x.routines.push({ id: rid, name: `루틴 ${x.routines.length + 1}`, days: [], items: [] }); });
+      go('routine/' + rid);
+      break;
+    }
+    case 'tick': tickSet(i, s); break;
+    case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, done: false }); }); render(true); break;
+    case 'del-set': store.update((x) => { x.active.items[i].sets.pop(); }); render(true); break;
+    case 'remove-ex': if (confirm(`${exById(st.active.items[i].exId).name}을(를) 오늘 운동에서 뺄까요?`)) { store.update((x) => { x.active.items.splice(i, 1); }); render(true); } break;
+    case 'cancel-workout': if (confirm('운동을 취소할까요? 오늘 입력한 세트는 저장되지 않아요.')) { store.update((x) => { x.active = null; }); go(''); } break;
+    case 'finish': finishWorkout(); break;
+    case 'rest-add': store.update((x) => { x.active.restEnd = Math.max(Date.now() + 1000, x.active.restEnd + v * 1000); x.active.restTotal = Math.max(x.active.restTotal, Math.ceil((x.active.restEnd - Date.now()) / 1000)); }); renderRest(); break;
+    case 'rest-skip': store.update((x) => { x.active.restEnd = 0; }); renderRest(); break;
+    case 'pick-part': pickState.part = id; render(true); break;
+    case 'pick-equip': pickState.equip = id; render(true); break;
+    case 'pick-toggle': pickState.selected.has(id) ? pickState.selected.delete(id) : pickState.selected.add(id); render(true); break;
+    case 'pick-add': pickAdd(); break;
+    case 'custom-open': pickState.showCustom = true; render(true); document.getElementById('c-name')?.focus(); break;
+    case 'custom-save': {
+      const name = document.getElementById('c-name').value.trim();
+      if (!name) { toast('운동 이름을 입력해 주세요'); return; }
+      const cid = 'custom-' + store.uid();
+      store.update((x) => { x.custom.push({ id: cid, name, part: document.getElementById('c-part').value, equip: document.getElementById('c-equip').value, level: '', muscles: '', custom: true }); });
+      pickState.selected.add(cid); pickState.showCustom = false; pickState.q = '';
+      render(true); toast('목록에 추가했어요');
+      break;
+    }
+    case 'toggle-day': store.update((x) => { const r = x.routines.find((q) => q.id === id); const d = Number(el.dataset.d); r.days = r.days || []; r.days = r.days.includes(d) ? r.days.filter((q) => q !== d) : [...r.days, d]; }); render(true); break;
+    case 'r-move': store.update((x) => { const r = x.routines.find((q) => q.id === id); const j = i + Number(el.dataset.dir); [r.items[i], r.items[j]] = [r.items[j], r.items[i]]; }); render(true); break;
+    case 'r-del': store.update((x) => { x.routines.find((q) => q.id === id).items.splice(i, 1); }); render(true); break;
+    case 'r-step': store.update((x) => { const it = x.routines.find((q) => q.id === id).items[i]; const k = el.dataset.k; const step = k === 'reps' && isTime(it.exId) ? 5 : 1; it[k] = Math.max(1, Math.min(k === 'sets' ? 10 : 300, it[k] + v * step)); }); render(true); break;
+    case 'routine-done': go('routines'); break;
+    case 'routine-delete': if (confirm('이 루틴을 삭제할까요? 지난 운동 기록은 그대로 남아요.')) { store.update((x) => { x.routines = x.routines.filter((q) => q.id !== id); }); go('routines'); } break;
+    case 'cal-pick': go('calendar/' + id); break;
+    case 'cal-move': { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + v, 1); render(); break; }
+    case 'session-delete': if (confirm('이 운동 기록을 삭제할까요? 되돌릴 수 없어요.')) { store.update((x) => { x.sessions = x.sessions.filter((q) => q.id !== id); }); render(true); } break;
+    case 'set-rest': store.update((x) => { x.settings.rest = v; }); render(true); break;
+    case 'backup-export': exportBackup(); break;
+    case 'reset-all': if (confirm('모든 루틴과 운동 기록을 지울까요?') && confirm('정말 지울까요? 백업이 없으면 되돌릴 수 없어요.')) { store.resetAll(); go(''); render(); } break;
+    case 'update-app': applyUpdate(); break;
+  }
+});
+
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  const k = el.dataset.in;
+  if (!k) return;
+  if (k === 'kg' || k === 'reps') {
+    const i = Number(el.dataset.i), s = Number(el.dataset.s);
+    const val = el.value === '' ? '' : Number(el.value);
+    store.update((x) => {
+      const sets = x.active.items[i].sets;
+      sets[s][k] = val;
+      // 아래 세트가 비어 있으면 같은 무게로 채워줘요
+      if (k === 'kg' && val !== '') {
+        for (let j = s + 1; j < sets.length; j++) {
+          if (sets[j].done || (sets[j].kg !== '' && sets[j].kg != null)) break;
+          sets[j].kg = val;
+          const other = document.querySelector(`[data-in="kg"][data-i="${i}"][data-s="${j}"]`);
+          if (other) other.value = fmtKg(val);
+        }
+      }
+    });
+  } else if (k === 'pick-q') {
+    pickState.q = el.value; renderPickList();
+  } else if (k === 'r-name') {
+    store.update((x) => { x.routines.find((q) => q.id === el.dataset.id).name = el.value.trim() || '이름 없는 루틴'; });
+  }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.in === 'backup-import') { importBackup(e.target.files[0]); e.target.value = ''; }
+});
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches('.set input')) e.target.select();
+});
+
+// 달력 탭을 누르면 오늘 달로
+$nav.addEventListener('click', (e) => { if (e.target.closest('[data-tab="calendar"]')) calMonth = null; });
+
+// ---------- 앱 업데이트 (서비스 워커) ----------
+let waitingSW = null;
+function showUpdate(sw) {
+  waitingSW = sw;
+  const b = document.getElementById('update');
+  b.hidden = false;
+}
+function applyUpdate() {
+  if (waitingSW) waitingSW.postMessage('skip-waiting');
+  else location.reload();
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      nw && nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdate(nw);
+      });
+    });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
+
+render();
