@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.2.3';
+const APP_VERSION = '0.2.4';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -114,6 +114,7 @@ function render(keepScroll = false) {
   else if (key !== lastRoute) window.scrollTo(0, 0);
   lastRoute = key;
   if (r.name === 'pick') renderPickList();
+  keepTabsInView();
   renderRest();
   manageWakeLock(r.name === 'workout');
 }
@@ -687,6 +688,37 @@ async function manageWakeLock(on) {
   } catch (e) { wakeLock = null; }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { manageWakeLock(route().name === 'workout'); render(true); } });
+
+// ---------- 가로로 넘기는 줄 (운동 탭 등) ----------
+// 다시 그려도 지금 운동 탭이 보이도록 위치를 맞춰요
+function keepTabsInView() {
+  document.querySelectorAll('.ex-tabs, .tabs').forEach((row) => {
+    const on = row.querySelector('[aria-pressed="true"]');
+    if (on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
+  });
+}
+// 마우스로도 끌어서 넘길 수 있게 (휴대폰은 손가락으로 원래 넘어가요)
+let drag = null;
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const row = e.target.closest('.ex-tabs, .tabs, .tray');
+  if (row) drag = { row, x: e.clientX, left: row.scrollLeft, moved: false };
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  if (Math.abs(dx) > 5) drag.moved = true;
+  if (drag.moved) drag.row.scrollLeft = drag.left - dx;
+});
+document.addEventListener('pointerup', () => {
+  if (drag && drag.moved) {
+    // 끌기가 끝난 직후의 클릭은 무시해요
+    const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    document.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 50);
+  }
+  drag = null;
+});
 
 // ---------- 이벤트 ----------
 document.addEventListener('click', (e) => {

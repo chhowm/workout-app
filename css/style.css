@@ -226,3 +226,5 @@ p { margin: 0; }
 @media (min-width: 480px) { .next-bar { padding-left: calc(50% - 224px); padding-right: calc(50% - 224px); } }
 .toast { bottom: auto; top: calc(72px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -20px); }
 .toast.on { transform: translate(-50%, 0); }
+.ex-tabs, .tabs, .tray { touch-action: pan-x; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; cursor: grab; user-select: none; -webkit-user-select: none; }
+.ex-tabs { mask-image: linear-gradient(to right, #000 85%, transparent); -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); padding-right: 40px; }
