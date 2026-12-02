@@ -157,3 +157,8 @@ p { margin: 0; }
 .update { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 16px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; }
 .update[hidden] { display: none; }
 .update button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #fff; color: var(--accent-ink); font-weight: 700; cursor: pointer; }
+.spacer.tall { height: 120px; }
+.tray { max-width: 448px; margin: 0 auto 8px; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.tray::-webkit-scrollbar { display: none; }
+.tray > span { flex-shrink: 0; margin-right: 2px; }
+.tray-chip { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 8px 0 12px; border: 0; border-radius: 17px; background: var(--ink); color: #fff; font-size: 13px; cursor: pointer; }

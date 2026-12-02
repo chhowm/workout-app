@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.1.2';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -301,14 +301,17 @@ VIEWS.pick = (target) => {
   const tabs = [{ id: 'all', name: '전체' }, ...PARTS].map((p) => `<button class="tab" data-act="pick-part" data-id="${p.id}" aria-pressed="${pickState.part === p.id}">${p.name}</button>`).join('');
   const eq = [{ id: 'all', name: '전체 장비' }, ...EQUIPS].map((e) => `<button class="chip-btn" data-act="pick-equip" data-id="${e.id}" aria-pressed="${pickState.equip === e.id}">${e.name}</button>`).join('');
   return `
-    <header class="top sticky"><a class="icon-btn" href="${back}" aria-label="뒤로">${icon('back')}</a><div class="grow"><b>${title}</b></div></header>
+    <header class="top sticky"><a class="icon-btn" href="${back}" aria-label="뒤로">${icon('back')}</a><div class="grow"><b>${title}</b><p class="muted sm">여러 개를 골라서 한 번에 추가할 수 있어요</p></div></header>
     <label class="search">${icon('search', 18)}<input type="search" placeholder="운동 이름 검색" value="${esc(pickState.q)}" data-in="pick-q" aria-label="운동 검색"></label>
     <div class="tabs">${tabs}</div>
     <div class="chips-row">${eq}</div>
     <div id="pick-list"></div>
     ${pickState.showCustom ? customForm() : `<button class="btn ghost full dashed" data-act="custom-open">목록에 없나요? 직접 입력하기</button>`}
-    <div class="spacer"></div>
-    <div class="bottom-bar"><button class="btn primary big full" data-act="pick-add" ${pickState.selected.size ? '' : 'disabled'}>${pickState.selected.size ? `${pickState.selected.size}개 추가하기` : '운동을 골라주세요'}</button></div>`;
+    <div class="spacer tall"></div>
+    <div class="bottom-bar">
+      ${pickState.selected.size ? `<div class="tray"><span class="muted sm">선택 ${pickState.selected.size}개</span>${[...pickState.selected].map((id) => `<button class="tray-chip" data-act="pick-toggle" data-id="${esc(id)}" aria-label="${esc(exById(id).name)} 선택 취소">${esc(exById(id).name)} ${icon('x', 14)}</button>`).join('')}</div>` : ''}
+      <button class="btn primary big full" data-act="pick-add" ${pickState.selected.size ? '' : 'disabled'}>${pickState.selected.size ? `${pickState.selected.size}개 한 번에 추가하기` : '추가할 운동을 모두 골라주세요'}</button>
+    </div>`;
 };
 
 function customForm() {
