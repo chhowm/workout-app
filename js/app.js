@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.1.3';
+const APP_VERSION = '0.1.4';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -236,7 +236,7 @@ VIEWS.workout = () => {
       <button class="icon-btn" data-act="cancel-workout" aria-label="운동 취소">${icon('x')}</button>
     </header>
     <section class="card rest-set">
-      <div class="row between"><div><b>세트 사이 휴식</b><p class="muted sm">세트 완료를 누르면 이 시간으로 타이머가 시작돼요</p></div></div>
+      <b class="rest-title">세트 사이 휴식</b>
       <div class="rest-step">
         <button data-act="rest-default" data-v="-15" aria-label="휴식 15초 줄이기">−15초</button>
         <b>${restText(store.get().settings.rest)}</b>

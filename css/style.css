@@ -166,3 +166,8 @@ p { margin: 0; }
 .rest-step b { min-width: 90px; text-align: center; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .rest-step button { min-height: 44px; border: 0; border-radius: 12px; background: var(--soft); font-weight: 700; cursor: pointer; }
 .rest-set { gap: 10px; }
+.rest-set { gap: 8px; padding: 12px 14px; }
+.rest-set .rest-title { font-size: 14px; }
+.rest-set .rest-step b { font-size: 17px; min-width: 70px; }
+.rest-set .rest-step button { min-height: 38px; font-size: 13px; }
+.rest-set .chip-btn { min-height: 32px; font-size: 12px; }
