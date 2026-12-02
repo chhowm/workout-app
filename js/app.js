@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.1.5';
+const APP_VERSION = '0.1.6';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -186,7 +186,7 @@ function startWorkout(routine) {
         const prev = lastSetsFor(ri.exId);
         const sets = Array.from({ length: ri.sets }, (_, i) => {
           const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
-          return { kg: p ? p.kg : '', reps: p ? p.reps : ri.reps, done: false };
+          return { kg: p ? p.kg : '', reps: p ? p.reps : ri.reps, rest: p && p.rest != null ? p.rest : store.get().settings.rest, done: false };
         });
         return { exId: ri.exId, target: ri.reps, sets };
       })
@@ -210,8 +210,9 @@ VIEWS.workout = () => {
     const rows = it.sets.map((s, si) => `
       <div class="set ${s.done ? 'is-done' : ''}">
         <span class="set-n">${si + 1}</span>
-        <label class="field"><input type="number" inputmode="decimal" step="0.5" min="0" value="${esc(fmtKg(s.kg))}" placeholder="0" data-in="kg" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 무게"><em>kg</em></label>
-        <label class="field"><input type="number" inputmode="numeric" min="0" value="${esc(s.reps)}" placeholder="0" data-in="reps" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 ${unit}"><em>${unit}</em></label>
+        <label class="field"><input type="number" inputmode="decimal" step="0.5" min="0" value="${esc(fmtKg(s.kg))}" placeholder="0" data-in="kg" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 무게(kg)"></label>
+        <label class="field"><input type="number" inputmode="numeric" min="0" value="${esc(s.reps)}" placeholder="0" data-in="reps" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 ${unit}"></label>
+        <label class="field rest-field"><select data-in="rest" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 끝나고 휴식 시간">${restOptions(restOf(s))}</select></label>
         <button class="tick" data-act="tick" data-i="${idx}" data-s="${si}" aria-label="${si + 1}세트 ${s.done ? '완료 취소' : '완료'}" aria-pressed="${s.done}">${icon('check', 20)}</button>
       </div>`).join('');
     return `<section class="card ex-card" id="ex-${idx}">
@@ -220,7 +221,7 @@ VIEWS.workout = () => {
         <button class="icon-btn" data-act="remove-ex" data-i="${idx}" aria-label="${esc(ex.name)} 빼기">${icon('x', 18)}</button>
       </div>
       <p class="prev">${esc(prevTxt)}</p>
-      <div class="set head"><span>세트</span><span>무게</span><span>${unit === '초' ? '시간' : '횟수'}</span><span>완료</span></div>
+      <div class="set head"><span>세트</span><span>무게(kg)</span><span>${unit === '초' ? '시간(초)' : '횟수'}</span><span>휴식</span><span>완료</span></div>
       ${rows}
       <div class="row gap">
         <button class="btn small ghost" data-act="add-set" data-i="${idx}">+ 세트 추가</button>
@@ -235,21 +236,24 @@ VIEWS.workout = () => {
       <div class="center"><b>${esc(a.routineName)}</b><p class="muted sm"><span id="elapsed">${mmss((Date.now() - a.start) / 1000)}</span> 경과 · ${doneSets}/${totalSets}세트</p></div>
       <button class="icon-btn" data-act="cancel-workout" aria-label="운동 취소">${icon('x')}</button>
     </header>
-    <section class="card rest-set">
-      <b class="rest-title">세트 사이 휴식</b>
-      <div class="rest-step">
-        <button data-act="rest-default" data-v="-15" aria-label="휴식 15초 줄이기">−15초</button>
-        <b>${restText(store.get().settings.rest)}</b>
-        <button data-act="rest-default" data-v="15" aria-label="휴식 15초 늘리기">+15초</button>
-      </div>
-      <div class="chips-row">${[60, 90, 120, 180].map((sec) => `<button class="chip-btn" data-act="set-rest" data-v="${sec}" aria-pressed="${store.get().settings.rest === sec}">${restText(sec)}</button>`).join('')}</div>
-    </section>
     ${cards || '<div class="empty"><p>아직 추가한 운동이 없어요.</p></div>'}
     <a class="btn ghost full" href="#/pick/active">+ 운동 추가</a>
     <button class="btn primary big full" data-act="finish">운동 완료하고 달력에 기록</button>
     <div class="spacer"></div>`;
 };
 
+function restOf(set) {
+  return set.rest != null ? Number(set.rest) : store.get().settings.rest;
+}
+function restShort(sec) {
+  return sec ? `${Math.floor(sec / 60)}:${pad(sec % 60)}` : '없음';
+}
+function restOptions(cur) {
+  const opts = [0];
+  for (let t = 15; t <= 300; t += 15) opts.push(t);
+  if (!opts.includes(cur)) opts.push(cur), opts.sort((x, y) => x - y);
+  return opts.map((t) => `<option value="${t}" ${t === cur ? 'selected' : ''}>${restShort(t)}</option>`).join('');
+}
 function restText(sec) {
   const m = Math.floor(sec / 60), r = sec % 60;
   return m && r ? `${m}분 ${r}초` : m ? `${m}분` : `${r}초`;
@@ -262,8 +266,9 @@ function tickSet(i, s) {
     set.done = !set.done;
     nowDone = set.done;
     if (set.done) {
-      st.active.restEnd = Date.now() + st.settings.rest * 1000;
-      st.active.restTotal = st.settings.rest;
+      const r = restOf(set);
+      st.active.restEnd = r ? Date.now() + r * 1000 : 0;
+      st.active.restTotal = r;
     }
   });
   if (nowDone) { ensureAudio(); if (navigator.vibrate) navigator.vibrate(30); }
@@ -273,7 +278,7 @@ function tickSet(i, s) {
 function finishWorkout() {
   const a = store.get().active;
   const items = a.items
-    .map((it) => ({ exId: it.exId, sets: it.sets.filter((s) => s.done).map((s) => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0, done: true })) }))
+    .map((it) => ({ exId: it.exId, sets: it.sets.filter((s) => s.done).map((s) => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0, rest: restOf(s), done: true })) }))
     .filter((it) => it.sets.length);
   if (!items.length) {
     if (!confirm('완료한 세트가 없어요. 기록하지 않고 운동을 끝낼까요?')) return;
@@ -366,7 +371,7 @@ function pickAdd() {
         const prev = lastSetsFor(id);
         const sets = Array.from({ length: 3 }, (_, i) => {
           const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
-          return { kg: p ? p.kg : '', reps: p ? p.reps : (isTime(id) ? 30 : 10), done: false };
+          return { kg: p ? p.kg : '', reps: p ? p.reps : (isTime(id) ? 30 : 10), rest: p && p.rest != null ? p.rest : st.settings.rest, done: false };
         });
         st.active.items.push({ exId: id, target: 10, sets });
       }
@@ -601,7 +606,7 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'tick': tickSet(i, s); break;
-    case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, done: false }); }); render(true); break;
+    case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, rest: restOf(l), done: false }); }); render(true); break;
     case 'del-set': store.update((x) => { x.active.items[i].sets.pop(); }); render(true); break;
     case 'remove-ex': if (confirm(`${exById(st.active.items[i].exId).name}을(를) 오늘 운동에서 뺄까요?`)) { store.update((x) => { x.active.items.splice(i, 1); }); render(true); } break;
     case 'cancel-workout': if (confirm('운동을 취소할까요? 오늘 입력한 세트는 저장되지 않아요.')) { store.update((x) => { x.active = null; }); go(''); } break;
@@ -666,6 +671,21 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset.in === 'rest') {
+    const el = e.target, i = Number(el.dataset.i), s = Number(el.dataset.s), val = Number(el.value);
+    store.update((x) => {
+      const sets = x.active.items[i].sets;
+      sets[s].rest = val;
+      // 아직 안 한 아래 세트들도 같은 휴식 시간으로 맞춰요
+      for (let j = s + 1; j < sets.length; j++) {
+        if (sets[j].done) continue;
+        sets[j].rest = val;
+        const other = document.querySelector(`[data-in="rest"][data-i="${i}"][data-s="${j}"]`);
+        if (other) other.innerHTML = restOptions(val);
+      }
+    });
+    return;
+  }
   if (e.target.dataset.in === 'backup-import') { importBackup(e.target.files[0]); e.target.value = ''; }
 });
 document.addEventListener('focusin', (e) => {
