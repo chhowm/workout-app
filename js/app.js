@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.2.4';
+const APP_VERSION = '0.3.0';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -99,22 +99,34 @@ function go(path) {
 
 const VIEWS = {};
 let lastRoute = '';
+let lastCur = -1;
 
 function render(keepScroll = false) {
   const r = route();
   const key = r.name + '/' + r.arg;
   const y = window.scrollY;
   if (r.name === 'calendar' && !lastRoute.startsWith('calendar/')) calMonth = null;
+  // 처음 시작할 때는 프로필부터 만들어요
+  if (!store.get().profile && r.name !== 'profile') { go('profile'); return; }
   const view = VIEWS[r.name] || VIEWS.home;
+  const prevTabs = document.querySelector('.ex-tabs');
+  const tabsLeft = prevTabs ? prevTabs.scrollLeft : 0;
+  const prevPartTabs = document.querySelector('.tabs');
+  const partLeft = prevPartTabs ? prevPartTabs.scrollLeft : 0;
+  const curNow = store.get().active ? store.get().active.cur || 0 : 0;
+  const alignTabs = key !== lastRoute || curNow !== lastCur;
+  lastCur = curNow;
   $app.innerHTML = view(r.arg);
-  const tab = { home: 'home', calendar: 'calendar', routines: 'routines', routine: 'routines', settings: 'settings' }[r.name];
+  const tab = r.name === 'profile' && !store.get().profile ? null : { home: 'home', calendar: 'calendar', routines: 'routines', routine: 'routines', settings: 'settings' }[r.name];
   $nav.hidden = !tab;
   $nav.querySelectorAll('a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false'));
   if (keepScroll && key === lastRoute) window.scrollTo(0, y);
   else if (key !== lastRoute) window.scrollTo(0, 0);
   lastRoute = key;
   if (r.name === 'pick') renderPickList();
-  keepTabsInView();
+  keepTabsInView(alignTabs, tabsLeft);
+  const partTabs = document.querySelector('.tabs');
+  if (partTabs && !alignTabs) partTabs.scrollLeft = partLeft;
   renderRest();
   manageWakeLock(r.name === 'workout');
 }
@@ -129,7 +141,7 @@ VIEWS.home = () => {
   const wd = now.getDay();
   const parts = [];
 
-  parts.push(`<header class="top"><div><p class="muted sm">${now.getMonth() + 1}월 ${now.getDate()}일 ${WEEK[wd]}요일</p><h1>오늘의 운동</h1></div></header>`);
+  parts.push(`<header class="top"><div><p class="muted sm">${now.getMonth() + 1}월 ${now.getDate()}일 ${WEEK[wd]}요일</p><h1>${st.profile ? esc(st.profile.name) + '님, ' : ''}오늘의 운동</h1></div></header>`);
 
   if (st.active) {
     const done = st.active.items.reduce((n, it) => n + it.sets.filter((s) => s.done).length, 0);
@@ -586,11 +598,88 @@ VIEWS.calendar = (sel) => {
     ${detail || '<p class="muted pad">이 날은 운동 기록이 없어요.</p>'}`;
 };
 
+
+// ---------- 프로필 ----------
+const GOALS = [['strength', '근력 키우기'], ['gain', '증량'], ['loss', '체중 감량'], ['health', '건강 유지·체력']];
+const EXPS = [['new', '처음이에요'], ['lt6m', '6개월 미만'], ['gt6m', '그 이상']];
+const PLACES = [['home', '집'], ['gym', '헬스장']];
+const CAUTIONS = ['무릎', '허리', '어깨', '손목', '혈압'];
+
+function ageOf(p) {
+  return p && p.birthYear ? new Date().getFullYear() - p.birthYear : '';
+}
+const radio = (name, list, cur) => list.map(([v, t]) => `<label class="seg"><input type="radio" name="${name}" value="${v}" ${cur === v ? 'checked' : ''}><span>${t}</span></label>`).join('');
+
+VIEWS.profile = () => {
+  const p = store.get().profile;
+  const first = !p;
+  const q = p || {};
+  return `${first
+      ? `<header class="top"><div><p class="eyebrow-dark">처음 오셨네요</p><h1>프로필을 만들어 주세요</h1><p class="muted sm">이름만 넣어도 시작할 수 있어요. 나머지는 나중에 맞춤 루틴을 추천할 때 써요.</p></div></header>`
+      : `<header class="top sticky"><a class="icon-btn" href="#/settings" aria-label="뒤로">${icon('back')}</a><div class="grow"><b>프로필 수정</b></div></header>`}
+    <form id="profile-form" class="card form" autocomplete="off">
+      <label class="lbl"><span>이름 <span class="req">필수</span></span><input class="input" name="name" maxlength="12" required value="${esc(q.name || '')}" placeholder="이름 또는 별명"></label>
+      <div class="grid2">
+        <label class="lbl">나이<input class="input" name="age" type="number" inputmode="numeric" min="5" max="110" value="${esc(ageOf(q))}"></label>
+        <div class="lbl">성별<div class="segs two">${radio('gender', [['m', '남성'], ['f', '여성']], q.gender)}</div></div>
+        <label class="lbl">키 (cm)<input class="input" name="height" type="number" inputmode="decimal" min="50" max="250" value="${esc(q.height || '')}"></label>
+        <label class="lbl">몸무게 (kg)<input class="input" name="weight" type="number" inputmode="decimal" min="20" max="300" step="0.1" value="${esc(q.weight || '')}"></label>
+      </div>
+      <div class="lbl">운동 경험<div class="segs three">${radio('exp', EXPS, q.exp)}</div></div>
+      <div class="lbl">목표<div class="segs two">${radio('goal', GOALS, q.goal)}</div></div>
+      <div class="grid2">
+        <label class="lbl">주 몇 회<input class="input" name="perWeek" type="number" inputmode="numeric" min="1" max="7" value="${esc(q.perWeek || '')}" placeholder="예: 3"></label>
+        <div class="lbl">장소<div class="segs two">${radio('place', PLACES, q.place)}</div></div>
+      </div>
+      <div class="lbl">아프거나 조심할 곳<div class="checks">${CAUTIONS.map((c) => `<label class="seg"><input type="checkbox" name="caution" value="${c}" ${(q.cautions || []).includes(c) ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
+        <span class="muted sm" style="font-weight:400">통증이 있다면 운동 전에 의사와 상의하세요.</span></div>
+      <button class="btn primary big full" type="submit">${first ? '시작하기' : '저장'}</button>
+    </form>`;
+};
+
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'profile-form') return;
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const name = String(f.get('name') || '').trim();
+  if (!name) { toast('이름을 입력해 주세요'); return; }
+  const num = (k) => { const v = Number(f.get(k)); return f.get(k) === '' || !isFinite(v) ? null : v; };
+  const age = num('age');
+  const first = !store.get().profile;
+  store.update((st) => {
+    st.profile = {
+      ...(st.profile || {}),
+      name,
+      birthYear: age ? new Date().getFullYear() - age : null,
+      gender: f.get('gender') || null,
+      height: num('height'),
+      weight: num('weight'),
+      exp: f.get('exp') || null,
+      goal: f.get('goal') || null,
+      perWeek: num('perWeek'),
+      place: f.get('place') || null,
+      cautions: f.getAll('caution'),
+      updatedAt: Date.now(),
+    };
+  });
+  toast(first ? `${name}님, 환영해요` : '프로필을 저장했어요');
+  go(first ? '' : 'settings');
+});
+
 // ---------- 설정 ----------
 VIEWS.settings = () => {
   const st = store.get();
   const lb = st.settings.lastBackup ? new Date(st.settings.lastBackup) : null;
+  const p = st.profile || {};
+  const label = (list, v) => (list.find((x) => x[0] === v) || [])[1];
+  const bits = [ageOf(p) ? `${ageOf(p)}세` : '', p.gender === 'm' ? '남성' : p.gender === 'f' ? '여성' : '', p.height ? `${p.height}cm` : '', p.weight ? `${p.weight}kg` : ''].filter(Boolean).join(' · ');
+  const bits2 = [label(EXPS, p.exp), label(GOALS, p.goal), p.perWeek ? `주 ${p.perWeek}회` : '', label(PLACES, p.place)].filter(Boolean).join(' · ');
   return `<header class="top"><h1>설정</h1></header>
+    <a class="card link profile-card" href="#/profile">
+      <div class="row"><span class="avatar">${esc((p.name || '?').slice(0, 1))}</span>
+        <div class="grow"><b class="lg">${esc(p.name || '이름 없음')}</b><p class="muted sm">${bits || '정보를 입력해 주세요'}</p>${bits2 ? `<p class="muted sm">${bits2}</p>` : ''}${(p.cautions || []).length ? `<p class="muted sm">조심할 곳: ${esc(p.cautions.join(', '))}</p>` : ''}</div>
+        <span class="muted">수정 ›</span></div>
+    </a>
     <section class="card"><h3>백업</h3>
       <p class="muted sm">기록은 이 폰에만 저장돼요. 앱(홈 화면 아이콘)이나 브라우저 데이터를 지우면 기록도 사라지니, 가끔 백업 파일을 구글 드라이브나 카톡 나와의 채팅에 보관해 두세요.</p>
       <p class="sm">마지막 백업: <b>${lb ? `${lb.getFullYear()}.${lb.getMonth() + 1}.${lb.getDate()}` : '없음'}</b> · 운동 기록 ${st.sessions.length}개 · 루틴 ${st.routines.length}개</p>
@@ -690,12 +779,20 @@ async function manageWakeLock(on) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { manageWakeLock(route().name === 'workout'); render(true); } });
 
 // ---------- 가로로 넘기는 줄 (운동 탭 등) ----------
-// 다시 그려도 지금 운동 탭이 보이도록 위치를 맞춰요
-function keepTabsInView() {
-  document.querySelectorAll('.ex-tabs, .tabs').forEach((row) => {
+// 운동 화면에 들어오거나 다른 운동으로 넘어가면 지금 운동 탭을 맨 앞으로,
+// 같은 운동에서 세트만 체크할 때는 보던 위치 그대로 둬요
+function keepTabsInView(align, prevLeft) {
+  const row = document.querySelector('.ex-tabs');
+  if (row) {
     const on = row.querySelector('[aria-pressed="true"]');
-    if (on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
-  });
+    if (align && on) row.scrollLeft = Math.max(0, on.offsetLeft - 16);
+    else row.scrollLeft = prevLeft || 0;
+  }
+  const tabs = document.querySelector('.tabs');
+  if (tabs && align) {
+    const on = tabs.querySelector('[aria-pressed="true"]');
+    if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
+  }
 }
 // 마우스로도 끌어서 넘길 수 있게 (휴대폰은 손가락으로 원래 넘어가요)
 let drag = null;

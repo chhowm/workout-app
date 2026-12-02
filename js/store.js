@@ -9,6 +9,7 @@ function blank() {
     sessions: [],
     custom: [],
     active: null,
+    profile: null,
     settings: { rest: 90, lastBackup: null },
   };
 }
@@ -35,6 +36,7 @@ function normalize(d) {
     sessions: Array.isArray(d.sessions) ? d.sessions : [],
     custom: Array.isArray(d.custom) ? d.custom : [],
     active: d.active && typeof d.active === 'object' ? d.active : null,
+    profile: d.profile && typeof d.profile === 'object' ? d.profile : null,
     settings: { ...b.settings, ...(d.settings || {}) },
   };
 }
