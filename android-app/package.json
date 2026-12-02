@@ -1,0 +1,15 @@
+{
+  "name": "workout-app-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "운동 기록 안드로이드 앱 (웹앱을 감싸는 껍데기)",
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5"
+  }
+}

@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -380,7 +380,16 @@ function tickSet(i, s) {
     const n = nextTarget(a);
     if (n && n.i !== i) {
       store.update((st) => { st.active.cur = n.i; st.active.sel = -1; });
-      render();
+      // 안드로이드 앱(APK)으로 열었을 때 뒤로가기 버튼 처리
+const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+if (CapApp) {
+  CapApp.addListener('backButton', () => {
+    if (route().name === 'home' && !location.hash.replace(/^#\/?/, '')) CapApp.exitApp();
+    else history.back();
+  });
+}
+
+render();
       toast(`다음 운동: ${exById(a.items[n.i].exId).name}`);
       return;
     }
@@ -718,7 +727,16 @@ async function importBackup(file) {
     if (!confirm('지금 기록을 백업 파일 내용으로 바꿀까요? 현재 폰에 있는 기록은 덮어써져요.')) return;
     store.importJSON(text);
     toast('백업을 불러왔어요');
-    render();
+    // 안드로이드 앱(APK)으로 열었을 때 뒤로가기 버튼 처리
+const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+if (CapApp) {
+  CapApp.addListener('backButton', () => {
+    if (route().name === 'home' && !location.hash.replace(/^#\/?/, '')) CapApp.exitApp();
+    else history.back();
+  });
+}
+
+render();
   } catch (e) {
     alert(e.message || '파일을 읽지 못했어요');
   }
@@ -985,6 +1003,15 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
+
+// 안드로이드 앱(APK)으로 열었을 때 뒤로가기 버튼 처리
+const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+if (CapApp) {
+  CapApp.addListener('backButton', () => {
+    if (route().name === 'home' && !location.hash.replace(/^#\/?/, '')) CapApp.exitApp();
+    else history.back();
+  });
 }
 
 render();

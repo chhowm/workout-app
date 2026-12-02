@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.chhowm.workout",
+  "appName": "운동 기록",
+  "webDir": "www",
+  "server": {
+    "url": "https://chhowm.github.io/workout-app/",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#F4F5F2"
+  }
+}
