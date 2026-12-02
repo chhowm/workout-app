@@ -43,6 +43,8 @@ export const EXERCISES = [
   E('lat-pulldown', '랫풀다운', 'back', 'machine', '입문', '광배근, 이두'),
   E('seated-cable-row', '시티드 케이블 로우', 'back', 'cable', '입문', '광배근, 능형근, 승모근'),
   E('pull-up', '턱걸이', 'back', 'body', '중급', '광배근, 이두'),
+  E('neutral-grip-pull-up', '뉴트럴 그립 턱걸이', 'back', 'body', '중급', '광배근, 이두, 상완요골근'),
+  E('chin-up', '친업', 'back', 'body', '중급', '광배근, 이두'),
   E('assisted-pull-up', '어시스트 턱걸이', 'back', 'machine', '입문', '광배근, 이두'),
   E('deadlift', '데드리프트', 'back', 'barbell', '중급', '척추기립근, 둔근, 햄스트링'),
   E('band-row', '밴드 로우', 'back', 'band', '입문', '광배근, 능형근'),
@@ -72,6 +74,7 @@ export const EXERCISES = [
   E('leg-extension', '레그 익스텐션', 'leg', 'machine', '입문', '대퇴사두'),
   E('leg-curl', '레그 컬', 'leg', 'machine', '입문', '햄스트링'),
   E('bulgarian-split-squat', '불가리안 스플릿 스쿼트', 'leg', 'dumbbell', '중급', '대퇴사두, 둔근'),
+  E('jump-squat', '점프 스쿼트', 'leg', 'body', '초급', '대퇴사두, 둔근, 종아리 (순발력)'),
   E('lunge', '런지', 'leg', 'body', '초급', '대퇴사두, 둔근'),
   E('hip-thrust', '힙 쓰러스트', 'leg', 'barbell', '초급', '둔근, 햄스트링'),
   E('glute-bridge', '글루트 브릿지', 'leg', 'body', '입문', '둔근, 햄스트링'),
@@ -84,6 +87,10 @@ export const EXERCISES = [
   E('dead-bug', '데드 버그', 'core', 'body', '입문', '복근, 코어'),
   E('bird-dog', '버드 독', 'core', 'body', '입문', '코어, 척추기립근'),
   E('leg-raise', '레그 레이즈', 'core', 'body', '초급', '아랫배'),
+  E('pallof-press', '팰로프 프레스', 'core', 'band', '초급', '복사근, 코어 (회전 버티기)'),
+  E('hollow-hold', '할로우 홀드', 'core', 'body', '초급', '복근, 코어 (몸통 고정)'),
+  E('plank-shoulder-tap', '플랭크 숄더 탭', 'core', 'body', '초급', '코어, 어깨 안정근 (회전 버티기)'),
+  E('suitcase-carry', '수트케이스 캐리', 'core', 'dumbbell', '초급', '복사근, 코어 (옆으로 버티기)'),
   E('cable-crunch', '케이블 크런치', 'core', 'cable', '초급', '복근'),
   // 전신·균형
   E('single-leg-stand', '한 발 서기', 'full', 'body', '입문', '균형, 발목·엉덩이 안정근'),
@@ -91,4 +98,4 @@ export const EXERCISES = [
   E('farmers-walk', '파머스 워크', 'full', 'dumbbell', '초급', '전완근, 승모근, 코어'),
 ];
 
-export const TIME_BASED = new Set(['plank', 'side-plank', 'single-leg-stand', 'farmers-walk']);
+export const TIME_BASED = new Set(['plank', 'side-plank', 'single-leg-stand', 'farmers-walk', 'hollow-hold', 'suitcase-carry']);

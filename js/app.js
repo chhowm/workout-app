@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.1.1';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
