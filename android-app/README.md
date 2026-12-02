@@ -6,3 +6,4 @@
 
 서명 키는 저장소 Secrets(`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`)에 있어요.
 키가 바뀌면 이미 설치한 앱 위에 업데이트할 수 없으니 키 파일을 잘 보관하세요.
+
