@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.2.1';
+const APP_VERSION = '0.2.2';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -221,7 +221,7 @@ VIEWS.workout = () => {
   const it = a.items[cur];
   const ex = exById(it.exId);
   const unit = unitLabel(it.exId);
-  const sel = Math.min(a.sel == null ? firstUndone(it) : a.sel, it.sets.length - 1);
+  const sel = a.sel == null ? -1 : Math.min(a.sel, it.sets.length - 1); // 화살표를 눌렀을 때만 펼침
   const stats = exStats(it, a.start);
   const statBox = (st) => `<div class="stat"><p class="muted sm">${st.label} ${st.today > 0 && st.today >= st.best ? '<span class="star on">★</span>' : '<span class="star">☆</span>'}</p>
       <p class="big">${st.fmt(st.today)}<small>${st.unit}</small></p>
@@ -357,9 +357,7 @@ function tickSet(i, s) {
       st.active.restEnd = r ? Date.now() + r * 1000 : 0;
       st.active.restTotal = r;
       st.active.cur = i;
-      st.active.sel = firstUndone(it);
-    } else {
-      st.active.sel = s;
+      if (st.active.sel === s) st.active.sel = -1;
     }
   });
   if (nowDone) { ensureAudio(); if (navigator.vibrate) navigator.vibrate(30); }
@@ -375,7 +373,7 @@ function nextCheck() {
   // 이 운동을 다 끝냈으면 다음 운동으로 넘어가요
   if (it.sets.every((x) => x.done)) {
     const n = nextTarget(store.get().active);
-    if (n && n.i !== t.i) { store.update((st) => { st.active.cur = n.i; st.active.sel = n.s; }); render(); toast(`다음 운동: ${exById(store.get().active.items[n.i].exId).name}`); }
+    if (n && n.i !== t.i) { store.update((st) => { st.active.cur = n.i; st.active.sel = -1; }); render(); toast(`다음 운동: ${exById(store.get().active.items[n.i].exId).name}`); }
   }
 }
 
@@ -736,12 +734,12 @@ document.addEventListener('click', (e) => {
         const rest = prev.sets.slice(done.length).map((p) => ({ kg: p.kg, reps: p.reps, rest: p.rest != null ? p.rest : x.settings.rest, done: false }));
         x.active.items[i].sets = [...done, ...rest];
         if (!x.active.items[i].sets.length) x.active.items[i].sets = prev.sets.map((p) => ({ kg: p.kg, reps: p.reps, rest: p.rest, done: false }));
-        x.active.sel = firstUndone(x.active.items[i]);
+        x.active.sel = -1;
       });
       toast('지난 기록을 불러왔어요'); render(true);
       break;
     }
-    case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, rest: restOf(l), done: false }); x.active.sel = it.sets.length - 1; }); render(true); break;
+    case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, rest: restOf(l), done: false }); }); render(true); break;
     case 'del-set': store.update((x) => { x.active.items[i].sets.pop(); }); render(true); break;
     case 'remove-ex': if (confirm(`${exById(st.active.items[i].exId).name}을(를) 오늘 운동에서 뺄까요?`)) { store.update((x) => { x.active.items.splice(i, 1); x.active.cur = Math.max(0, Math.min(x.active.cur || 0, x.active.items.length - 1)); x.active.sel = null; }); render(); } break;
     case 'cancel-workout': if (confirm('운동을 취소할까요? 오늘 입력한 세트는 저장되지 않아요.')) { store.update((x) => { x.active = null; }); go(''); } break;
