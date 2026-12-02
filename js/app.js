@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.2.2';
+const APP_VERSION = '0.2.3';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -361,20 +361,23 @@ function tickSet(i, s) {
     }
   });
   if (nowDone) { ensureAudio(); if (navigator.vibrate) navigator.vibrate(30); }
+  // 이 운동의 세트를 다 끝냈으면 다음 운동으로 바로 넘어가요
+  const a = store.get().active;
+  if (nowDone && a.items[i].sets.every((x) => x.done)) {
+    const n = nextTarget(a);
+    if (n && n.i !== i) {
+      store.update((st) => { st.active.cur = n.i; st.active.sel = -1; });
+      render();
+      toast(`다음 운동: ${exById(a.items[n.i].exId).name}`);
+      return;
+    }
+  }
   render(true);
 }
 
 function nextCheck() {
-  const a = store.get().active;
-  const t = nextTarget(a);
-  if (!t) return;
-  tickSet(t.i, t.s);
-  const it = store.get().active.items[t.i];
-  // 이 운동을 다 끝냈으면 다음 운동으로 넘어가요
-  if (it.sets.every((x) => x.done)) {
-    const n = nextTarget(store.get().active);
-    if (n && n.i !== t.i) { store.update((st) => { st.active.cur = n.i; st.active.sel = -1; }); render(); toast(`다음 운동: ${exById(store.get().active.items[n.i].exId).name}`); }
-  }
+  const t = nextTarget(store.get().active);
+  if (t) tickSet(t.i, t.s);
 }
 
 function finishWorkout() {
