@@ -1,6 +1,6 @@
 // 오프라인에서도 열리도록 앱 파일을 저장해 두는 서비스 워커
 // 인터넷이 되면 항상 최신 파일을 먼저 받고, 안 되면 저장해 둔 파일을 써요.
-const VERSION = 'v0.3.1';
+const VERSION = 'v0.3.2';
 const CACHE = 'workout-app-' + VERSION;
 const FILES = ['./', './index.html', './css/style.css', './js/app.js', './js/store.js', './js/exercises.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 

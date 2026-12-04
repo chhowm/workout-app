@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -99,7 +99,6 @@ function go(path) {
 
 const VIEWS = {};
 let lastRoute = '';
-let lastCur = -1;
 
 function render(keepScroll = false) {
   const r = route();
@@ -113,9 +112,7 @@ function render(keepScroll = false) {
   const tabsLeft = prevTabs ? prevTabs.scrollLeft : 0;
   const prevPartTabs = document.querySelector('.tabs');
   const partLeft = prevPartTabs ? prevPartTabs.scrollLeft : 0;
-  const curNow = store.get().active ? store.get().active.cur || 0 : 0;
-  const alignTabs = key !== lastRoute || curNow !== lastCur;
-  lastCur = curNow;
+  const alignTabs = key !== lastRoute; // 화면에 처음 들어올 때만 맞추고, 운동을 바꿀 때는 위치 그대로
   $app.innerHTML = view(r.arg);
   const tab = r.name === 'profile' && !store.get().profile ? null : { home: 'home', calendar: 'calendar', routines: 'routines', routine: 'routines', settings: 'settings' }[r.name];
   $nav.hidden = !tab;
@@ -797,14 +794,22 @@ async function manageWakeLock(on) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { manageWakeLock(route().name === 'workout'); render(true); } });
 
 // ---------- 가로로 넘기는 줄 (운동 탭 등) ----------
-// 운동 화면에 들어오거나 다른 운동으로 넘어가면 지금 운동 탭을 맨 앞으로,
-// 같은 운동에서 세트만 체크할 때는 보던 위치 그대로 둬요
+// 운동 화면에 처음 들어올 때만 지금 운동 탭을 맨 앞으로 맞추고,
+// 운동을 바꾸거나 세트를 체크할 때는 보던 위치 그대로 둬요.
+// (다음 운동 탭이 화면 밖에 완전히 가려져 있을 때만 보일 만큼 살짝 움직여요)
 function keepTabsInView(align, prevLeft) {
   const row = document.querySelector('.ex-tabs');
   if (row) {
     const on = row.querySelector('[aria-pressed="true"]');
     if (align && on) row.scrollLeft = Math.max(0, on.offsetLeft - 16);
-    else row.scrollLeft = prevLeft || 0;
+    else {
+      row.scrollLeft = prevLeft || 0;
+      if (on) {
+        const left = row.scrollLeft, right = left + row.clientWidth - 40;
+        if (on.offsetLeft + on.offsetWidth <= left) row.scrollLeft = on.offsetLeft - 16;
+        else if (on.offsetLeft >= right) row.scrollLeft = on.offsetLeft + on.offsetWidth - row.clientWidth + 48;
+      }
+    }
   }
   const tabs = document.querySelector('.tabs');
   if (tabs && align) {
