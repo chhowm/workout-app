@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.5.0';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -204,7 +204,7 @@ function startWorkout(routine) {
           const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
           return { kg: p ? p.kg : '', reps: p ? p.reps : ri.reps, rest: p && p.rest != null ? p.rest : store.get().settings.rest, done: false };
         });
-        return { exId: ri.exId, target: ri.reps, sets };
+        return { exId: ri.exId, target: ri.reps, group: ri.group || null, sets };
       })
     : [];
   store.update((st) => {
@@ -231,13 +231,23 @@ VIEWS.workout = () => {
   const tabs = a.items.map((it, i) => {
     const d = it.sets.filter((s) => s.done).length;
     const all = it.sets.length && d === it.sets.length;
-    return `<button class="ex-tab ${all ? 'all' : ''}" data-act="ex-go" data-i="${i}" aria-pressed="${i === cur}">${all ? icon('check', 14) : ''}${esc(exById(it.exId).name)} <span>${d}/${it.sets.length}</span></button>`;
+    const g = groupIdx(a.items, i);
+    const pos = g.length < 2 ? '' : i === g[0] ? 'ss ss-first' : i === g[g.length - 1] ? 'ss ss-last' : 'ss ss-mid';
+    return `<button class="ex-tab ${all ? 'all' : ''} ${pos}" data-act="ex-go" data-i="${i}" aria-pressed="${i === cur}">${i === g[0] && g.length > 1 ? '<em class="ss-tag">슈퍼</em>' : ''}${all ? icon('check', 14) : ''}${esc(exById(it.exId).name)} <span>${d}/${it.sets.length}</span></button>`;
   }).join('');
   const it = a.items[cur];
   const ex = exById(it.exId);
   const unit = unitLabel(it.exId);
   const sel = a.sel == null ? -1 : Math.min(a.sel, it.sets.length - 1); // 화살표를 눌렀을 때만 펼침
   const stats = exStats(it, a.start);
+  const grp = groupIdx(a.items, cur);
+  const inSS = grp.length > 1;
+  const lastInSS = isGroupLast(a.items, cur);
+  const nextName = inSS && !lastInSS ? exById(a.items[cur + 1].exId).name : '';
+  const ssBanner = inSS ? `<div class="ss-banner"><b>슈퍼세트</b><span>${grp.map((g) => `<span class="${g === cur ? 'on' : ''}">${esc(exById(a.items[g].exId).name)}</span>`).join(' → ')}</span><span class="muted sm">${lastInSS ? '이 운동이 끝나면 휴식' : `이 운동이 끝나면 쉬지 않고 ${esc(nextName)}`}</span></div>` : '';
+  const linkBtn = (k, linked) => `<button class="btn small ghost grow" data-act="w-link" data-i="${k}">${linked ? '슈퍼세트 풀기' : `${esc(exById(a.items[k + 1].exId).name)}와 슈퍼세트로 묶기`}</button>`;
+  const linkK = !lastInSS ? cur : inSS ? cur - 1 : cur < a.items.length - 1 ? cur : -1;
+  const linkHtml = linkK >= 0 ? linkBtn(linkK, a.items[linkK].group && a.items[linkK].group === a.items[linkK + 1].group) : '';
   const statBox = (st) => `<div class="stat"><p class="muted sm">${st.label} ${st.today > 0 && st.today >= st.best ? '<span class="star on">★</span>' : '<span class="star">☆</span>'}</p>
       <p class="big">${st.fmt(st.today)}<small>${st.unit}</small></p>
       <p class="muted sm">이전 ${st.prev ? st.fmt(st.prev) + st.unit : '없음'}</p><p class="muted sm">최고 ${st.best ? st.fmt(st.best) + st.unit : '없음'}</p></div>`;
@@ -250,7 +260,7 @@ VIEWS.workout = () => {
         <button class="s-check" data-act="tick" data-i="${cur}" data-s="${si}" aria-pressed="${s.done}" aria-label="${si + 1}세트 ${s.done ? '완료 취소' : '완료'}">${icon('check', 20)}</button>
         <button class="s-body" data-act="set-sel" data-s="${si}" aria-expanded="${open}">
           <span class="s-num">${si + 1}</span>
-          <span class="s-sum"><b>${summary}</b><span class="muted sm">휴식 ${restClock(restOf(s))}</span></span>
+          <span class="s-sum"><b>${summary}</b><span class="muted sm">${inSS && !lastInSS ? `바로 ${esc(nextName)}` : `휴식 ${restClock(restOf(s))}`}</span></span>
           <span class="s-chev">${icon(open ? 'up' : 'down', 20)}</span>
         </button>
         <button class="icon-btn s-del" data-act="set-del" data-i="${cur}" data-s="${si}" aria-label="${si + 1}세트 삭제">${icon('trash', 18)}</button>
@@ -258,15 +268,15 @@ VIEWS.workout = () => {
       ${open ? `<div class="s-edit">
         ${isTime(it.exId) ? '' : editRow('무게', 'kg', 'kg', fmtKg(s.kg), cur, si, 2.5, 'decimal')}
         ${editRow(isTime(it.exId) ? '시간' : '횟수', 'reps', unit, s.reps, cur, si, 1, 'numeric')}
-        <div class="e-row"><span class="e-lbl">휴식</span><span class="e-val clock">${restClock(restOf(s))}</span>
+        ${inSS && !lastInSS ? `<p class="muted sm ss-note">슈퍼세트라 이 세트 뒤에는 쉬지 않아요. 휴식 시간은 ${esc(exById(a.items[grp[grp.length - 1]].exId).name)}에서 정해요.</p>` : `<div class="e-row"><span class="e-lbl">휴식</span><span class="e-val clock">${restClock(restOf(s))}</span>
           <button class="e-btn" data-act="bump" data-k="rest" data-i="${cur}" data-s="${si}" data-v="-15">−15</button>
-          <button class="e-btn" data-act="bump" data-k="rest" data-i="${cur}" data-s="${si}" data-v="15">+15</button></div>
+          <button class="e-btn" data-act="bump" data-k="rest" data-i="${cur}" data-s="${si}" data-v="15">+15</button></div>`}
       </div>` : ''}
     </div>`;
   }).join('');
 
   const next = nextTarget(a);
-  const nextTxt = next ? `${next.i === cur ? '' : esc(exById(a.items[next.i].exId).name) + ' · '}${next.s + 1}세트` : '';
+  const nextTxt = next ? `${next.i === cur ? '' : esc(exById(a.items[next.i].exId).name) + ' · '}${next.s + 1}세트${a.restEnd > Date.now() || !(groupIdx(a.items, next.i).length > 1 && next.i !== groupIdx(a.items, next.i)[0]) ? '' : ' (바로)'}` : '';
   return `${head}
     <div class="ex-tabs">${tabs}<a class="ex-tab add" href="#/pick/active">+ 추가</a></div>
     <section class="card ex-focus">
@@ -274,6 +284,7 @@ VIEWS.workout = () => {
         <div class="grow"><h2 class="ex-name">${esc(ex.name)}</h2><p class="muted sm"><span class="pdot" style="background:${partOf(ex.part).color}"></span>${partOf(ex.part).name} · ${esc(ex.muscles || equipName(ex.equip))}</p></div>
         <button class="icon-btn" data-act="remove-ex" data-i="${cur}" aria-label="${esc(ex.name)} 빼기">${icon('x', 18)}</button>
       </div>
+      ${ssBanner}
       <div class="stats2">${statBox(stats[0])}${statBox(stats[1])}</div>
     </section>
     <section class="card sets">${rows}</section>
@@ -281,6 +292,7 @@ VIEWS.workout = () => {
       <button class="btn small ghost grow" data-act="add-set" data-i="${cur}">+ 세트 추가</button>
       <button class="btn small ghost grow" data-act="load-prev" data-i="${cur}" ${lastSetsFor(it.exId, a.start) ? '' : 'disabled'}>지난 기록 불러오기</button>
     </div>
+    ${linkHtml ? `<div class="row gap">${linkHtml}</div>` : ''}
     <button class="btn primary full" data-act="finish">운동 완료하고 달력에 기록</button>
     <div class="spacer tall"></div>
     <div class="next-bar">
@@ -306,15 +318,77 @@ function firstUndone(it) {
   const k = it.sets.findIndex((s) => !s.done);
   return k < 0 ? it.sets.length - 1 : k;
 }
+// ---- 슈퍼세트(묶음) ----
+// 붙어 있는 운동끼리 같은 group 값을 가지면 하나의 슈퍼세트예요.
+function groupIdx(items, i) {
+  const g = items[i] && items[i].group;
+  if (!g) return [i];
+  let a = i, b = i;
+  while (a > 0 && items[a - 1].group === g) a--;
+  while (b < items.length - 1 && items[b + 1].group === g) b++;
+  return Array.from({ length: b - a + 1 }, (_, k) => a + k);
+}
+function isGroupLast(items, i) {
+  const g = groupIdx(items, i);
+  return g[g.length - 1] === i;
+}
+// 슈퍼세트 안에서 다음 할 세트: 1세트(A→B) → 2세트(A→B) 순서
+function nextInGroup(items, members) {
+  const max = Math.max(...members.map((m) => items[m].sets.length));
+  for (let s = 0; s < max; s++) for (const m of members) if (s < items[m].sets.length && !items[m].sets[s].done) return { i: m, s };
+  return null;
+}
 function nextTarget(a) {
-  const cur = a.cur || 0;
-  const order = [...a.items.keys()].slice(cur).concat([...a.items.keys()].slice(0, cur));
+  const items = a.items;
+  if (!items.length) return null;
+  const cur = Math.min(a.cur || 0, items.length - 1);
+  const start = groupIdx(items, cur)[0];
+  const order = [...items.keys()].slice(start).concat([...items.keys()].slice(0, start));
+  const seen = new Set();
   for (const i of order) {
-    const s = a.items[i].sets.findIndex((x) => !x.done);
-    if (s >= 0) return { i, s };
+    if (seen.has(i)) continue;
+    const g = groupIdx(items, i);
+    g.forEach((k) => seen.add(k));
+    const t = nextInGroup(items, g);
+    if (t) return t;
   }
   return null;
 }
+// 실제로 쉬는 시간: 슈퍼세트 중간 운동은 0초, 마지막 운동의 휴식 시간을 적용
+function effRest(items, i, s) {
+  if (!isGroupLast(items, i)) return 0;
+  return restOf(items[i].sets[s]);
+}
+// 묶음 정리: 떨어져 있는 같은 그룹은 나누고, 한 개뿐인 그룹은 풀어요
+function normalizeGroups(items) {
+  let prev = null, runId = null;
+  const seen = new Set();
+  for (const it of items) {
+    if (!it.group) { prev = null; continue; }
+    if (it.group === prev) { it.group = runId; continue; }
+    prev = it.group;
+    runId = seen.has(it.group) ? store.uid() : it.group;
+    seen.add(it.group);
+    it.group = runId;
+  }
+  items.forEach((it, i) => { if (it.group && groupIdx(items, i).length < 2) it.group = null; });
+}
+// k번째와 k+1번째 운동을 묶거나 풀어요
+function toggleLink(items, k) {
+  const a = items[k], b = items[k + 1];
+  if (!a || !b) return;
+  if (a.group && a.group === b.group) {
+    const g = store.uid();
+    for (let j = k + 1; j < items.length && items[j].group === a.group; j++) items[j].group = g;
+  } else {
+    const g = a.group || b.group || store.uid();
+    const old = b.group;
+    a.group = g;
+    for (let j = k + 1; j < items.length && (j === k + 1 || (old && items[j].group === old)); j++) items[j].group = g;
+  }
+  normalizeGroups(items);
+}
+
 function exStats(it, beforeTs) {
   const done = it.sets.filter((s) => s.done);
   const hist = store.get().sessions.filter((s) => s.start < beforeTs).sort((x, y) => x.start - y.start)
@@ -361,39 +435,37 @@ function restText(sec) {
 }
 
 function tickSet(i, s) {
-  let nowDone = false;
+  let nowDone = false, rest = 0;
   store.update((st) => {
-    const it = st.active.items[i];
-    const set = it.sets[s];
+    const items = st.active.items;
+    const set = items[i].sets[s];
     set.done = !set.done;
     nowDone = set.done;
     if (set.done) {
-      const r = restOf(set);
-      st.active.restEnd = r ? Date.now() + r * 1000 : 0;
-      st.active.restTotal = r;
+      // 슈퍼세트에서 같은 회차에 남은 운동이 있으면 쉬지 않고 바로 넘어가요
+      const g = groupIdx(items, i);
+      const sameRoundLeft = g.some((m) => s < items[m].sets.length && !items[m].sets[s].done);
+      rest = sameRoundLeft ? 0 : restOf(items[g[g.length - 1]].sets[Math.min(s, items[g[g.length - 1]].sets.length - 1)] || set);
+      st.active.restEnd = rest ? Date.now() + rest * 1000 : 0;
+      st.active.restTotal = rest;
       st.active.cur = i;
       if (st.active.sel === s) st.active.sel = -1;
     }
   });
   if (nowDone) { ensureAudio(); if (navigator.vibrate) navigator.vibrate(30); }
-  // 이 운동의 세트를 다 끝냈으면 다음 운동으로 바로 넘어가요
   const a = store.get().active;
-  if (nowDone && a.items[i].sets.every((x) => x.done)) {
+  if (nowDone) {
     const n = nextTarget(a);
     if (n && n.i !== i) {
-      store.update((st) => { st.active.cur = n.i; st.active.sel = -1; });
-      // 안드로이드 앱(APK)으로 열었을 때 뒤로가기 버튼 처리
-const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-if (CapApp) {
-  CapApp.addListener('backButton', () => {
-    if (route().name === 'home' && !location.hash.replace(/^#\/?/, '')) CapApp.exitApp();
-    else history.back();
-  });
-}
-
-render();
-      toast(`다음 운동: ${exById(a.items[n.i].exId).name}`);
-      return;
+      const inGroup = groupIdx(a.items, i).includes(n.i);
+      // 슈퍼세트의 다음 운동, 또는 이 운동을 다 끝냈을 때 다음 운동으로 넘어가요
+      if (inGroup || a.items[i].sets.every((x) => x.done)) {
+        store.update((st) => { st.active.cur = n.i; st.active.sel = -1; });
+        render();
+        const nm = exById(a.items[n.i].exId).name;
+        toast(inGroup && !rest ? `바로 ${nm}` : `다음 운동: ${nm}`);
+        return;
+      }
     }
   }
   render(true);
@@ -407,7 +479,7 @@ function nextCheck() {
 function finishWorkout() {
   const a = store.get().active;
   const items = a.items
-    .map((it) => ({ exId: it.exId, sets: it.sets.filter((s) => s.done).map((s) => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0, rest: restOf(s), done: true })) }))
+    .map((it, i) => ({ exId: it.exId, group: it.group || null, sets: it.sets.map((s, si) => ({ s, si })).filter((x) => x.s.done).map(({ s, si }) => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0, rest: effRest(a.items, i, si), done: true })) }))
     .filter((it) => it.sets.length);
   if (!items.length) {
     if (!confirm('완료한 세트가 없어요. 기록하지 않고 운동을 끝낼까요?')) return;
@@ -535,7 +607,12 @@ VIEWS.routine = (id) => {
   const days = DAY_ORDER.map((d) => `<button class="day" data-act="toggle-day" data-id="${r.id}" data-d="${d}" aria-pressed="${(r.days || []).includes(d)}">${WEEK[d]}</button>`).join('');
   const items = r.items.map((it, i) => {
     const ex = exById(it.exId);
-    return `<div class="r-item">
+    const g = groupIdx(r.items, i);
+    const ss = g.length > 1;
+    const linked = i < r.items.length - 1 && it.group && it.group === r.items[i + 1].group;
+    const link = i < r.items.length - 1 ? `<button class="r-link ${linked ? 'on' : ''}" data-act="r-link" data-id="${r.id}" data-i="${i}">${linked ? '슈퍼세트 · 쉬지 않고 이어서 (누르면 풀기)' : '+ 아래 운동과 슈퍼세트로 묶기'}</button>` : '';
+    return `<div class="r-item ${ss ? 'ss' : ''} ${ss && i === g[0] ? 'ss-first' : ''} ${ss && i === g[g.length - 1] ? 'ss-last' : ''}">
+      ${ss && i === g[0] ? '<p class="ss-label">슈퍼세트</p>' : ''}
       <div class="row between"><div class="grow"><b>${esc(ex.name)}</b><p class="muted sm">${partOf(ex.part).name} · ${equipName(ex.equip)}</p></div>
         <div class="row gap-s">
           <button class="icon-btn s" data-act="r-move" data-id="${r.id}" data-i="${i}" data-dir="-1" aria-label="위로" ${i === 0 ? 'disabled' : ''}>${icon('up', 18)}</button>
@@ -545,7 +622,7 @@ VIEWS.routine = (id) => {
       <div class="grid2">
         <div class="stepper"><span class="muted sm">세트</span><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="sets" data-v="-1" aria-label="세트 줄이기">−</button><b>${it.sets}</b><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="sets" data-v="1" aria-label="세트 늘리기">+</button></div>
         <div class="stepper"><span class="muted sm">${isTime(it.exId) ? '초' : '횟수'}</span><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="reps" data-v="-1" aria-label="줄이기">−</button><b>${it.reps}</b><button data-act="r-step" data-id="${r.id}" data-i="${i}" data-k="reps" data-v="1" aria-label="늘리기">+</button></div>
-      </div></div>`;
+      </div></div>${link}`;
   }).join('');
   return `<header class="top sticky"><a class="icon-btn" href="#/routines" aria-label="뒤로">${icon('back')}</a><div class="grow"><b>루틴 편집</b></div><button class="btn small primary" data-act="routine-done">완료</button></header>
     <section class="card"><label class="lbl">루틴 이름<input class="input" value="${esc(r.name)}" maxlength="20" data-in="r-name" data-id="${r.id}"></label>
@@ -713,10 +790,13 @@ function recordText(sessions) {
     lines.push(`■ ${sess.routineName} — ${durationText(sess)} · ${k.sets}세트${k.volume ? ` · 총 볼륨 ${fmtNum(k.volume)}kg` : ''}`);
     sess.items.forEach((it, n) => {
       const ex = exById(it.exId);
+      const g = groupIdx(sess.items, n);
+      if (g.length > 1 && n === g[0]) lines.push(`[슈퍼세트] ${g.map((k) => exById(sess.items[k].exId).name).join(' + ')} (운동 사이 휴식 없이 번갈아)`);
       const u = unitLabel(it.exId);
       const sets = it.sets.map((x) => (Number(x.kg) ? `${fmtKg(x.kg)}kg×${x.reps}` : `${x.reps}${u}`)).join(', ');
       const rests = [...new Set(it.sets.map((x) => x.rest).filter((x) => x != null))];
-      lines.push(`${n + 1}. ${ex.name} (${partOf(ex.part).name}): ${sets}${rests.length ? ` / 휴식 ${rests.map(restClock).join('·')}` : ''}`);
+      const restTxt = g.length > 1 && n !== g[g.length - 1] ? ' / 휴식 0초 (바로 다음 운동)' : rests.length ? ` / 휴식 ${rests.map((r) => (r ? restClock(r) : '0초')).join('·')}` : '';
+      lines.push(`${n + 1}. ${ex.name} (${partOf(ex.part).name}): ${sets}${restTxt}`);
       const prev = lastSetsFor(it.exId, sess.start);
       if (prev) {
         const pd = parseYmd(prev.date);
@@ -893,6 +973,8 @@ document.addEventListener('click', (e) => {
     }
     case 'tick': tickSet(i, s); break;
     case 'next-check': nextCheck(); break;
+    case 'w-link': store.update((x) => { toggleLink(x.active.items, i); }); toast(store.get().active.items[i].group && store.get().active.items[i].group === (store.get().active.items[i + 1] || {}).group ? '슈퍼세트로 묶었어요' : '슈퍼세트를 풀었어요'); render(true); break;
+    case 'r-link': store.update((x) => { toggleLink(x.routines.find((q) => q.id === id).items, i); }); render(true); break;
     case 'ex-go': store.update((x) => { x.active.cur = i; x.active.sel = null; }); render(); break;
     case 'set-sel': store.update((x) => { x.active.sel = x.active.sel === s ? -1 : s; }); render(true); break;
     case 'set-del': store.update((x) => { const it = x.active.items[i]; if (it.sets.length > 1) { it.sets.splice(s, 1); x.active.sel = Math.min(s, it.sets.length - 1); } }); render(true); break;
@@ -927,7 +1009,7 @@ document.addEventListener('click', (e) => {
     }
     case 'add-set': store.update((x) => { const it = x.active.items[i]; const l = it.sets[it.sets.length - 1] || { kg: '', reps: 10 }; it.sets.push({ kg: l.kg, reps: l.reps, rest: restOf(l), done: false }); }); render(true); break;
     case 'del-set': store.update((x) => { x.active.items[i].sets.pop(); }); render(true); break;
-    case 'remove-ex': if (confirm(`${exById(st.active.items[i].exId).name}을(를) 오늘 운동에서 뺄까요?`)) { store.update((x) => { x.active.items.splice(i, 1); x.active.cur = Math.max(0, Math.min(x.active.cur || 0, x.active.items.length - 1)); x.active.sel = null; }); render(); } break;
+    case 'remove-ex': if (confirm(`${exById(st.active.items[i].exId).name}을(를) 오늘 운동에서 뺄까요?`)) { store.update((x) => { x.active.items.splice(i, 1); normalizeGroups(x.active.items); x.active.cur = Math.max(0, Math.min(x.active.cur || 0, x.active.items.length - 1)); x.active.sel = null; }); render(); } break;
     case 'cancel-workout': if (confirm('운동을 취소할까요? 오늘 입력한 세트는 저장되지 않아요.')) { store.update((x) => { x.active = null; }); go(''); } break;
     case 'finish': finishWorkout(); break;
     case 'rest-add': store.update((x) => { x.active.restEnd = Math.max(Date.now() + 1000, x.active.restEnd + v * 1000); x.active.restTotal = Math.max(x.active.restTotal, Math.ceil((x.active.restEnd - Date.now()) / 1000)); }); renderRest(); break;
@@ -947,8 +1029,8 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'toggle-day': store.update((x) => { const r = x.routines.find((q) => q.id === id); const d = Number(el.dataset.d); r.days = r.days || []; r.days = r.days.includes(d) ? r.days.filter((q) => q !== d) : [...r.days, d]; }); render(true); break;
-    case 'r-move': store.update((x) => { const r = x.routines.find((q) => q.id === id); const j = i + Number(el.dataset.dir); [r.items[i], r.items[j]] = [r.items[j], r.items[i]]; }); render(true); break;
-    case 'r-del': store.update((x) => { x.routines.find((q) => q.id === id).items.splice(i, 1); }); render(true); break;
+    case 'r-move': store.update((x) => { const r = x.routines.find((q) => q.id === id); const j = i + Number(el.dataset.dir); [r.items[i], r.items[j]] = [r.items[j], r.items[i]]; normalizeGroups(r.items); }); render(true); break;
+    case 'r-del': store.update((x) => { const r = x.routines.find((q) => q.id === id); r.items.splice(i, 1); normalizeGroups(r.items); }); render(true); break;
     case 'r-step': store.update((x) => { const it = x.routines.find((q) => q.id === id).items[i]; const k = el.dataset.k; const step = k === 'reps' && isTime(it.exId) ? 5 : 1; it[k] = Math.max(1, Math.min(k === 'sets' ? 10 : 300, it[k] + v * step)); }); render(true); break;
     case 'routine-done': go('routines'); break;
     case 'routine-delete': if (confirm('이 루틴을 삭제할까요? 지난 운동 기록은 그대로 남아요.')) { store.update((x) => { x.routines = x.routines.filter((q) => q.id !== id); }); go('routines'); } break;
