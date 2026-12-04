@@ -58,21 +58,6 @@ export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
-// ---- 백업 ----
-export function exportJSON() {
-  return JSON.stringify({ app: 'workout-app', exportedAt: new Date().toISOString(), data: state }, null, 1);
-}
-
-export function importJSON(text) {
-  const parsed = JSON.parse(text);
-  const data = parsed && parsed.app === 'workout-app' ? parsed.data : parsed;
-  if (!data || !Array.isArray(data.sessions) || !Array.isArray(data.routines)) {
-    throw new Error('운동 앱 백업 파일이 아니에요');
-  }
-  state = normalize(data);
-  save();
-}
-
 export function resetAll() {
   state = blank();
   save();

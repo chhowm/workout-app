@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.3.3';
+const APP_VERSION = '0.4.0';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -177,10 +177,6 @@ VIEWS.home = () => {
     parts.push(`<a class="card link" href="#/calendar/${last.date}"><p class="muted sm">지난 운동 · ${d.getMonth() + 1}/${d.getDate()}</p><b>${esc(last.routineName)}</b><p class="muted sm">${s.minutes}분 · ${s.sets}세트 · 총 볼륨 ${fmtNum(s.volume)}kg</p></a>`);
   }
 
-  const lb = st.settings.lastBackup;
-  if (st.sessions.length >= 3 && (!lb || Date.now() - lb > 14 * 864e5)) {
-    parts.push(`<a class="card warn link" href="#/settings"><b>기록을 백업해 두세요</b><p class="sm">${lb ? '마지막 백업이 2주가 넘었어요.' : '아직 백업한 적이 없어요.'} 앱을 지우거나 폰을 바꾸면 기록이 사라질 수 있어요.</p></a>`);
-  }
   return parts.join('');
 };
 
@@ -429,6 +425,7 @@ VIEWS.done = (id) => {
     <p class="muted">${esc(sess.routineName)} 기록을 달력에 저장했어요.</p>
     <div class="stats3"><div><b>${s.minutes}분</b><span>운동 시간</span></div><div><b>${s.sets}</b><span>세트</span></div><div><b>${fmtNum(s.volume)}</b><span>볼륨(kg)</span></div></div>
     ${prs ? `<section class="card warm"><h3>새 기록 달성</h3>${prs}</section>` : ''}
+    <button class="btn dark big full" data-act="copy-record" data-id="${sess.id}">기록 복사 (Claude에게 상담)</button>
     <a class="btn primary big full" href="#/calendar/${sess.date}">달력에서 보기</a>
     <a class="btn ghost full" href="#/">홈으로</a>
   </div>`;
@@ -600,7 +597,7 @@ VIEWS.calendar = (sel) => {
     <div class="stats3 small"><div><b>${daysCount}일</b><span>운동한 날</span></div><div><b>${fmtNum(totalVol)}</b><span>총 볼륨(kg)</span></div><div><b>${prCount}개</b><span>새 기록</span></div></div>
     <section class="card cal"><div class="cal-head">${DAY_ORDER.map((d) => `<span>${WEEK[d]}</span>`).join('')}</div><div class="cal-grid">${cells.join('')}</div>
       <div class="legend">${PARTS.slice(0, 6).map((p) => `<span><i style="background:${p.color}"></i>${p.name}</span>`).join('')}</div></section>
-    <h3 class="sec">${sd.getMonth() + 1}월 ${sd.getDate()}일 (${WEEK[sd.getDay()]})</h3>
+    <div class="row between sec"><h3 style="margin:0">${sd.getMonth() + 1}월 ${sd.getDate()}일 (${WEEK[sd.getDay()]})</h3>${(byDate[selected] || []).length ? `<button class="btn small dark" data-act="copy-day" data-id="${selected}">기록 복사</button>` : ''}</div>
     ${detail || '<p class="muted pad">이 날은 운동 기록이 없어요.</p>'}`;
 };
 
@@ -675,7 +672,6 @@ document.addEventListener('submit', (e) => {
 // ---------- 설정 ----------
 VIEWS.settings = () => {
   const st = store.get();
-  const lb = st.settings.lastBackup ? new Date(st.settings.lastBackup) : null;
   const p = st.profile || {};
   const label = (list, v) => (list.find((x) => x[0] === v) || [])[1];
   const bits = [ageOf(p) ? `${ageOf(p)}세` : '', p.gender === 'm' ? '남성' : p.gender === 'f' ? '여성' : '', p.height ? `${p.height}cm` : '', p.weight ? `${p.weight}kg` : ''].filter(Boolean).join(' · ');
@@ -686,57 +682,57 @@ VIEWS.settings = () => {
         <div class="grow"><b class="lg">${esc(p.name || '이름 없음')}</b><p class="muted sm">${bits || '정보를 입력해 주세요'}</p>${bits2 ? `<p class="muted sm">${bits2}</p>` : ''}${(p.cautions || []).length ? `<p class="muted sm">조심할 곳: ${esc(p.cautions.join(', '))}</p>` : ''}</div>
         <span class="muted">수정 ›</span></div>
     </a>
-    <section class="card"><h3>백업</h3>
-      <p class="muted sm">기록은 이 폰에만 저장돼요. 앱(홈 화면 아이콘)이나 브라우저 데이터를 지우면 기록도 사라지니, 가끔 백업 파일을 구글 드라이브나 카톡 나와의 채팅에 보관해 두세요.</p>
-      <p class="sm">마지막 백업: <b>${lb ? `${lb.getFullYear()}.${lb.getMonth() + 1}.${lb.getDate()}` : '없음'}</b> · 운동 기록 ${st.sessions.length}개 · 루틴 ${st.routines.length}개</p>
-      <div class="grid2"><button class="btn dark" data-act="backup-export">백업 내보내기</button><label class="btn ghost">백업 가져오기<input type="file" accept="application/json,.json" data-in="backup-import" hidden></label></div>
-    </section>
     <section class="card"><h3>앱 정보</h3><p class="sm">버전 ${APP_VERSION}</p><p class="muted sm">운동 목록과 설명은 이 앱을 위해 직접 작성했어요. 이후 버전에서 쓰는 외부 자료와 라이선스는 이 화면에 표시할 예정이에요.</p></section>
     <button class="btn text danger full" data-act="reset-all">모든 기록 지우기</button>`;
 };
 
-async function exportBackup() {
-  const text = store.exportJSON();
-  const name = `운동기록-백업-${ymd(new Date())}.json`;
-  const file = new File([text], name, { type: 'application/json' });
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: '운동 기록 백업' });
-    } else {
-      const url = URL.createObjectURL(file);
-      const a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-    store.update((st) => { st.settings.lastBackup = Date.now(); });
-    toast('백업 파일을 만들었어요');
-    render(true);
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
-    toast('백업에 실패했어요');
+
+// ---------- 기록 복사 (Claude에게 상담용) ----------
+function recordText(sessions) {
+  const st = store.get();
+  const p = st.profile || {};
+  const d = parseYmd(sessions[0].date);
+  const lines = [];
+  lines.push(`[운동 기록] ${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})`);
+  const prof = [p.name, ageOf(p) ? `${ageOf(p)}세` : '', p.gender === 'm' ? '남성' : p.gender === 'f' ? '여성' : '', p.height ? `${p.height}cm` : '', p.weight ? `${p.weight}kg` : ''].filter(Boolean).join(' ');
+  const goal = (GOALS.find((g) => g[0] === p.goal) || [])[1];
+  const prof2 = [goal ? `목표: ${goal}` : '', (EXPS.find((g) => g[0] === p.exp) || [])[1] ? `경험: ${(EXPS.find((g) => g[0] === p.exp) || [])[1]}` : '', (p.cautions || []).length ? `조심할 곳: ${p.cautions.join(', ')}` : ''].filter(Boolean).join(' · ');
+  if (prof) lines.push(`프로필: ${prof}${prof2 ? ' · ' + prof2 : ''}`);
+  for (const sess of sessions) {
+    const k = sessionStats(sess);
+    lines.push('');
+    lines.push(`■ ${sess.routineName} — ${k.minutes}분 · ${k.sets}세트${k.volume ? ` · 총 볼륨 ${fmtNum(k.volume)}kg` : ''}`);
+    sess.items.forEach((it, n) => {
+      const ex = exById(it.exId);
+      const u = unitLabel(it.exId);
+      const sets = it.sets.map((x) => (Number(x.kg) ? `${fmtKg(x.kg)}kg×${x.reps}` : `${x.reps}${u}`)).join(', ');
+      const rests = [...new Set(it.sets.map((x) => x.rest).filter((x) => x != null))];
+      lines.push(`${n + 1}. ${ex.name} (${partOf(ex.part).name}): ${sets}${rests.length ? ` / 휴식 ${rests.map(restClock).join('·')}` : ''}`);
+      const prev = lastSetsFor(it.exId, sess.start);
+      if (prev) {
+        const pd = parseYmd(prev.date);
+        lines.push(`   지난번(${pd.getMonth() + 1}/${pd.getDate()}): ${prev.sets.map((x) => (Number(x.kg) ? `${fmtKg(x.kg)}kg×${x.reps}` : `${x.reps}${u}`)).join(', ')}`);
+      } else {
+        lines.push('   지난번: 처음 한 운동');
+      }
+    });
+    if ((sess.prs || []).length) lines.push(`새 기록: ${sess.prs.map((r) => `${exById(r.exId).name} ${fmtKg(r.kg)}kg`).join(', ')}`);
   }
+  lines.push('');
+  lines.push('이 기록을 보고 잘한 점, 아쉬운 점, 다음 운동 때 바꾸면 좋을 점을 알려줘.');
+  return lines.join('\n');
 }
 
-async function importBackup(file) {
-  if (!file) return;
+async function copyText(text) {
   try {
-    const text = await file.text();
-    if (!confirm('지금 기록을 백업 파일 내용으로 바꿀까요? 현재 폰에 있는 기록은 덮어써져요.')) return;
-    store.importJSON(text);
-    toast('백업을 불러왔어요');
-    // 안드로이드 앱(APK)으로 열었을 때 뒤로가기 버튼 처리
-const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-if (CapApp) {
-  CapApp.addListener('backButton', () => {
-    if (route().name === 'home' && !location.hash.replace(/^#\/?/, '')) CapApp.exitApp();
-    else history.back();
-  });
-}
-
-render();
+    await navigator.clipboard.writeText(text);
   } catch (e) {
-    alert(e.message || '파일을 읽지 못했어요');
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } finally { ta.remove(); }
   }
+  toast('기록을 복사했어요. Claude 채팅에 붙여넣으세요');
 }
 
 // ---------- 휴식 타이머 ----------
@@ -952,8 +948,9 @@ document.addEventListener('click', (e) => {
     case 'session-delete': if (confirm('이 운동 기록을 삭제할까요? 되돌릴 수 없어요.')) { store.update((x) => { x.sessions = x.sessions.filter((q) => q.id !== id); }); render(true); } break;
     case 'set-rest': store.update((x) => { x.settings.rest = v; }); render(true); break;
     case 'rest-default': store.update((x) => { x.settings.rest = Math.max(15, Math.min(600, x.settings.rest + v)); }); render(true); break;
-    case 'backup-export': exportBackup(); break;
-    case 'reset-all': if (confirm('모든 루틴과 운동 기록을 지울까요?') && confirm('정말 지울까요? 백업이 없으면 되돌릴 수 없어요.')) { store.resetAll(); go(''); render(); } break;
+    case 'copy-record': { const ss = st.sessions.find((q) => q.id === id); if (ss) copyText(recordText([ss])); break; }
+    case 'copy-day': { const ss = st.sessions.filter((q) => q.date === id).sort((a, b) => a.start - b.start); if (ss.length) copyText(recordText(ss)); break; }
+    case 'reset-all': if (confirm('모든 루틴과 운동 기록을 지울까요?') && confirm('정말 지울까요? 지운 기록은 되돌릴 수 없어요.')) { store.resetAll(); go(''); render(); } break;
     case 'update-app': applyUpdate(); break;
   }
 });
@@ -1001,7 +998,6 @@ document.addEventListener('change', (e) => {
     });
     return;
   }
-  if (e.target.dataset.in === 'backup-import') { importBackup(e.target.files[0]); e.target.value = ''; }
 });
 document.addEventListener('focusin', (e) => {
   if (e.target.matches('.set input')) e.target.select();
