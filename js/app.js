@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.3.2';
+const APP_VERSION = '0.3.3';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -839,6 +839,32 @@ document.addEventListener('pointerup', () => {
   }
   drag = null;
 });
+
+// ---------- 운동 화면 좌우 스와이프로 전/후 운동 이동 ----------
+let swipe = null;
+document.addEventListener('touchstart', (e) => {
+  if (route().name !== 'workout' || e.touches.length !== 1) return;
+  if (e.target.closest('.ex-tabs, input, select, .next-bar, .rest, .top')) return;
+  const t = e.touches[0];
+  swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!swipe) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y, dt = Date.now() - swipe.at;
+  swipe = null;
+  if (dt > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  const a = store.get().active;
+  if (!a || !a.items.length) return;
+  const cur = a.cur || 0;
+  const next = dx < 0 ? cur + 1 : cur - 1;
+  if (next < 0 || next >= a.items.length) { toast(dx < 0 ? '마지막 운동이에요' : '첫 운동이에요'); return; }
+  store.update((x) => { x.active.cur = next; x.active.sel = null; });
+  render(true);
+  const box = document.querySelector('.ex-focus');
+  if (box) { box.classList.add(dx < 0 ? 'from-right' : 'from-left'); }
+  document.querySelector('.sets')?.classList.add(dx < 0 ? 'from-right' : 'from-left');
+}, { passive: true });
 
 // ---------- 이벤트 ----------
 document.addEventListener('click', (e) => {
