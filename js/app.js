@@ -1,7 +1,7 @@
 import { EXERCISES, PARTS, EQUIPS, TIME_BASED } from './exercises.js';
 import * as store from './store.js';
 
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.4.1';
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const $rest = document.getElementById('rest');
@@ -35,6 +35,15 @@ function setVolume(exId, s) {
   const kg = Number(s.kg) || 0;
   if (isTime(exId)) return 0;
   return kg > 0 ? kg * reps : 0;
+}
+function hhmm(ts) {
+  const d = new Date(ts);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+// 예: 27분 (18:40~19:07)
+function durationText(sess) {
+  const m = sess.end && sess.start ? Math.max(1, Math.round((sess.end - sess.start) / 60000)) : 0;
+  return sess.start && sess.end ? `${m}분 (${hhmm(sess.start)}~${hhmm(sess.end)})` : `${m}분`;
 }
 function sessionStats(sess) {
   let sets = 0, volume = 0;
@@ -423,7 +432,7 @@ VIEWS.done = (id) => {
     <div class="done-badge">${icon('check', 40)}</div>
     <h1>운동 끝! 수고했어요</h1>
     <p class="muted">${esc(sess.routineName)} 기록을 달력에 저장했어요.</p>
-    <div class="stats3"><div><b>${s.minutes}분</b><span>운동 시간</span></div><div><b>${s.sets}</b><span>세트</span></div><div><b>${fmtNum(s.volume)}</b><span>볼륨(kg)</span></div></div>
+    <div class="stats3"><div><b>${s.minutes}분</b><span>운동 시간 ${hhmm(sess.start)}~${hhmm(sess.end)}</span></div><div><b>${s.sets}</b><span>세트</span></div><div><b>${fmtNum(s.volume)}</b><span>볼륨(kg)</span></div></div>
     ${prs ? `<section class="card warm"><h3>새 기록 달성</h3>${prs}</section>` : ''}
     <button class="btn dark big full" data-act="copy-record" data-id="${sess.id}">기록 복사 (Claude에게 상담)</button>
     <a class="btn primary big full" href="#/calendar/${sess.date}">달력에서 보기</a>
@@ -589,7 +598,7 @@ VIEWS.calendar = (sel) => {
       return `<div class="row between sm"><span><span class="pdot" style="background:${partOf(ex.part).color}"></span>${esc(ex.name)}</span><span class="muted">최고 ${txt} · ${it.sets.length}세트</span></div>`;
     }).join('');
     return `<section class="card"><div class="row between"><b class="lg">${esc(s.routineName)}</b>${(s.prs || []).length ? `<span class="badge">새 기록 ${s.prs.length}</span>` : ''}</div>
-      <p class="muted sm">${k.minutes}분 · ${k.sets}세트 · 총 볼륨 ${fmtNum(k.volume)}kg</p><div class="stack">${rows}</div>
+      <p class="muted sm">${durationText(s)} · ${k.sets}세트 · 총 볼륨 ${fmtNum(k.volume)}kg</p><div class="stack">${rows}</div>
       <button class="btn text danger small" data-act="session-delete" data-id="${s.id}">이 기록 삭제</button></section>`;
   }).join('');
   const sd = parseYmd(selected);
@@ -701,7 +710,7 @@ function recordText(sessions) {
   for (const sess of sessions) {
     const k = sessionStats(sess);
     lines.push('');
-    lines.push(`■ ${sess.routineName} — ${k.minutes}분 · ${k.sets}세트${k.volume ? ` · 총 볼륨 ${fmtNum(k.volume)}kg` : ''}`);
+    lines.push(`■ ${sess.routineName} — ${durationText(sess)} · ${k.sets}세트${k.volume ? ` · 총 볼륨 ${fmtNum(k.volume)}kg` : ''}`);
     sess.items.forEach((it, n) => {
       const ex = exById(it.exId);
       const u = unitLabel(it.exId);
